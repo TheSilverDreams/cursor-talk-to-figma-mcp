@@ -262,6 +262,10 @@ async function handleCommand(command, params) {
       return await createSection(params);
     case "set_parent":
       return await setParent(params);
+    case "set_node_props":
+      return await setNodeProps(params);
+    case "execute_code":
+      return await executeCode(params);
     default:
       throw new Error(`Unknown command: ${command}`);
   }
@@ -1181,6 +1185,202 @@ async function createSection(params) {
     y: section.y,
     width: section.width,
     height: section.height,
+  };
+}
+
+const NODE_PROP_ORDER = [
+  "name",
+  "visible",
+  "locked",
+  "fills",
+  "strokes",
+  "strokeWeight",
+  "strokeAlign",
+  "effects",
+  "opacity",
+  "blendMode",
+  "cornerRadius",
+  "clipsContent",
+  "fontName",
+  "characters",
+  "fontSize",
+  "letterSpacing",
+  "lineHeight",
+  "textCase",
+  "textDecoration",
+  "textAlignHorizontal",
+  "textAlignVertical",
+  "textAutoResize",
+];
+
+const TEXT_PROPS = [
+  "characters",
+  "fontSize",
+  "fontName",
+  "letterSpacing",
+  "lineHeight",
+  "textCase",
+  "textDecoration",
+  "textAlignHorizontal",
+  "textAlignVertical",
+  "textAutoResize",
+];
+
+async function setNodeProps(params) {
+  const { nodeId, props = {}, rangeFills } = params || {};
+
+  if (!nodeId) {
+    throw new Error("Missing nodeId parameter");
+  }
+
+  const node = await figma.getNodeByIdAsync(nodeId);
+  if (!node) {
+    throw new Error(`Node not found with ID: ${nodeId}`);
+  }
+
+  const isText = node.type === "TEXT";
+  const touchesText =
+    isText &&
+    (TEXT_PROPS.some((key) => props[key] !== undefined) || Array.isArray(rangeFills));
+
+  if (touchesText) {
+    const fonts =
+      node.characters.length > 0
+        ? node.getRangeAllFontNames(0, node.characters.length)
+        : [node.fontName];
+    for (const font of fonts) {
+      await figma.loadFontAsync(font);
+    }
+    if (props.fontName) {
+      await figma.loadFontAsync(props.fontName);
+    }
+  }
+
+  const applied = [];
+
+  for (const key of NODE_PROP_ORDER) {
+    if (props[key] === undefined) continue;
+    if (TEXT_PROPS.indexOf(key) !== -1 && !isText) {
+      throw new Error(`Property ${key} requires a TEXT node, got ${node.type}`);
+    }
+    if (!(key in node)) {
+      throw new Error(`Node ${node.type} does not support property ${key}`);
+    }
+    node[key] = props[key];
+    applied.push(key);
+  }
+
+  if (props.width !== undefined || props.height !== undefined) {
+    if (!("resize" in node)) {
+      throw new Error(`Node ${node.type} cannot be resized`);
+    }
+    node.resize(
+      props.width !== undefined ? props.width : node.width,
+      props.height !== undefined ? props.height : node.height
+    );
+    applied.push("size");
+  }
+
+  // Rotation pivots around the node origin, so it goes before x/y
+  if (props.rotation !== undefined) {
+    node.rotation = props.rotation;
+    applied.push("rotation");
+  }
+  if (props.x !== undefined) {
+    node.x = props.x;
+    applied.push("x");
+  }
+  if (props.y !== undefined) {
+    node.y = props.y;
+    applied.push("y");
+  }
+
+  if (Array.isArray(rangeFills)) {
+    if (!isText) {
+      throw new Error("rangeFills requires a TEXT node");
+    }
+    for (const range of rangeFills) {
+      node.setRangeFills(range.start, range.end, range.fills);
+    }
+    applied.push("rangeFills");
+  }
+
+  return {
+    id: node.id,
+    name: node.name,
+    type: node.type,
+    applied,
+    x: "x" in node ? node.x : undefined,
+    y: "y" in node ? node.y : undefined,
+    width: "width" in node ? node.width : undefined,
+    height: "height" in node ? node.height : undefined,
+  };
+}
+
+const MAX_RESULT_DEPTH = 6;
+
+function serializeResult(value, depth = 0, seen = new WeakSet()) {
+  if (value === figma.mixed) return "__MIXED__";
+  if (value === null || value === undefined) return value === null ? null : undefined;
+
+  const kind = typeof value;
+  if (kind === "string" || kind === "number" || kind === "boolean") return value;
+  if (kind === "bigint") return value.toString();
+  if (kind === "function" || kind === "symbol") return undefined;
+
+  if (value instanceof Uint8Array) {
+    return { __bytes__: value.length };
+  }
+
+  if (seen.has(value)) return "__CIRCULAR__";
+  if (depth >= MAX_RESULT_DEPTH) return "__MAX_DEPTH__";
+  seen.add(value);
+
+  // Live Figma nodes are proxies: return a stable summary instead of walking them
+  if ("id" in value && "type" in value && "parent" in value && typeof value.type === "string") {
+    return { id: value.id, name: value.name, type: value.type };
+  }
+
+  if (Array.isArray(value)) {
+    return value.map((item) => serializeResult(item, depth + 1, seen));
+  }
+
+  const out = {};
+  for (const key of Object.keys(value)) {
+    const serialized = serializeResult(value[key], depth + 1, seen);
+    if (serialized !== undefined) out[key] = serialized;
+  }
+  return out;
+}
+
+async function executeCode(params) {
+  const { code } = params || {};
+
+  if (typeof code !== "string" || code.trim() === "") {
+    throw new Error("Missing code parameter");
+  }
+
+  const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
+
+  let fn;
+  try {
+    fn = new AsyncFunction("figma", code);
+  } catch (error) {
+    throw new Error(`Code failed to compile: ${error.message}`);
+  }
+
+  const startedAt = Date.now();
+  let value;
+  try {
+    value = await fn(figma);
+  } catch (error) {
+    const stack = error && error.stack ? String(error.stack).split("\n").slice(0, 4).join("\n") : "";
+    throw new Error(`Code threw: ${error && error.message ? error.message : String(error)}${stack ? "\n" + stack : ""}`);
+  }
+
+  return {
+    result: serializeResult(value),
+    durationMs: Date.now() - startedAt,
   };
 }
 

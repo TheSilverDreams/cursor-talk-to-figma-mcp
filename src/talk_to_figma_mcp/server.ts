@@ -2657,7 +2657,9 @@ type FigmaCommand =
   | "set_image_fill"
   | "rename_node"
   | "create_section"
-  | "set_parent";
+  | "set_parent"
+  | "set_node_props"
+  | "execute_code";
 
 type CommandParams = {
   get_document_info: Record<string, never>;
@@ -2828,6 +2830,11 @@ type CommandParams = {
     x?: number;
     y?: number;
     index?: number;
+  };
+  set_node_props: {
+    nodeId: string;
+    props: Record<string, unknown>;
+    rangeFills?: Array<{ start: number; end: number; fills: unknown[] }>;
   };
 
 };
@@ -3279,6 +3286,78 @@ server.tool(
             type: "text",
             text: `Error setting parent: ${error instanceof Error ? error.message : String(error)
               }`,
+          },
+        ],
+      };
+    }
+  }
+);
+
+// Set Node Props Tool
+server.tool(
+  "set_node_props",
+  "Set Plugin API properties on a node in one call. Supports fills/strokes with any paint type (SOLID, GRADIENT_*, IMAGE with imageHash and filters), effects, opacity, blendMode, cornerRadius, clipsContent, rotation, x/y, width/height and text props (characters, fontSize, fontName, lineHeight, letterSpacing, textAlign*, textAutoResize, textCase). Fonts are loaded automatically. Colors are 0-1; paint colors are {r,g,b} with opacity on the paint, gradient stop colors are {r,g,b,a}.",
+  {
+    nodeId: z.string().describe("The ID of the node to update"),
+    props: z
+      .record(z.unknown())
+      .describe("Plugin API property values keyed by property name, e.g. { fills: [...], effects: [], fontSize: 120 }"),
+    rangeFills: z
+      .array(
+        z.object({
+          start: z.number().int().min(0),
+          end: z.number().int().min(1),
+          fills: z.array(z.record(z.unknown())),
+        })
+      )
+      .optional()
+      .describe("Optional per-character fills for TEXT nodes, applied after props"),
+  },
+  async ({ nodeId, props, rangeFills }) => {
+    try {
+      const result = await sendCommandToFigma("set_node_props", { nodeId, props, rangeFills });
+      return {
+        content: [{ type: "text", text: JSON.stringify(result) }],
+      };
+    } catch (error) {
+      return {
+        content: [
+          {
+            type: "text",
+            text: `Error setting node props: ${error instanceof Error ? error.message : String(error)}`,
+          },
+        ],
+      };
+    }
+  }
+);
+
+// Execute Code Tool
+server.tool(
+  "execute_code",
+  "Run JavaScript against the Figma Plugin API inside the connected plugin, with the same contract as Figma's own use_figma tool. The code body runs as an async function with `figma` in scope: use top-level await, and `return` a JSON-serializable value (live nodes are summarized as {id, name, type}, figma.mixed becomes \"__MIXED__\"). Do not call figma.closePlugin(). Load fonts before editing text, use await figma.setCurrentPageAsync(page) to switch pages, colors are 0-1. Return the IDs of every node you create or change.",
+  {
+    code: z.string().min(1).describe("JavaScript function body to execute in the plugin"),
+    timeoutMs: z
+      .number()
+      .int()
+      .min(1000)
+      .max(600000)
+      .optional()
+      .describe("How long to wait for the result (default 120000 ms)"),
+  },
+  async ({ code, timeoutMs }) => {
+    try {
+      const result = await sendCommandToFigma("execute_code", { code }, timeoutMs ?? 120000);
+      return {
+        content: [{ type: "text", text: JSON.stringify(result) }],
+      };
+    } catch (error) {
+      return {
+        content: [
+          {
+            type: "text",
+            text: `Error executing code: ${error instanceof Error ? error.message : String(error)}`,
           },
         ],
       };

@@ -15,6 +15,7 @@
   "scripts": {
     "start": "bun run dist/server.js",
     "socket": "bun run src/socket.ts",
+    "socket:node": "node src/socket-node.js",
     "setup": "./scripts/setup.sh",
     "build": "tsup",
     "build:watch": "tsup --watch",

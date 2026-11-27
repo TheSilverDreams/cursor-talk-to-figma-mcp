@@ -9,6 +9,7 @@ https://github.com/user-attachments/assets/129a14d2-ed73-470f-9a4c-2240b2a4885c
 - `src/talk_to_figma_mcp/` - TypeScript MCP server for Figma integration
 - `src/cursor_mcp_plugin/` - Figma plugin for communicating with Cursor
 - `src/socket.ts` - WebSocket server that facilitates communication between the MCP server and Figma plugin
+- `src/socket-node.js` - The same WebSocket relay for Node.js, for setups without Bun
 
 ## How to use
 
@@ -99,6 +100,19 @@ hostname: "0.0.0.0",
 bun socket
 ```
 
+## Node.js relay (no Bun)
+
+If you can't or don't want to install Bun (common on Windows), run the relay with Node.js 18+:
+
+```bash
+npm install
+npm run socket:node
+```
+
+It speaks the same protocol as `src/socket.ts` and binds to `127.0.0.1:3055` by default. Override with `HOST` and `PORT` environment variables, e.g. `HOST=0.0.0.0` for WSL. Only expose it beyond localhost on a network you trust: `execute_code` gives whoever can reach the relay full Plugin API access to the open file.
+
+`GET http://127.0.0.1:3055/status` lists active channels and client counts.
+
 ## Usage
 
 1. Start the WebSocket server
@@ -176,6 +190,7 @@ The MCP server provides the following tools for interacting with Figma:
 - `set_stroke_color` - Set the stroke color and weight of a node
 - `set_corner_radius` - Set the corner radius of a node with optional per-corner control
 - `set_image_fill` - Fill a node with an image from a local file path, URL, or base64 data (FILL, FIT, CROP, or TILE)
+- `set_node_props` - Set any supported Plugin API properties in one call: gradient and image fills (including image `filters` like exposure, contrast, temperature), effects, opacity, blend mode, rotation, position, size and text properties, with fonts loaded automatically
 
 ### Layout & Organization
 
@@ -198,6 +213,21 @@ The MCP server provides the following tools for interacting with Figma:
 ### Export & Advanced
 
 - `export_node_as_image` - Export a node as an image (PNG, JPG, SVG, or PDF) - limited support on image currently returning base64 as text
+- `execute_code` - Run JavaScript against the Figma Plugin API inside the plugin, following the same contract as Figma's official `use_figma` tool: top-level `await`, `return` a JSON-serializable value. Live nodes in the result are summarized as `{id, name, type}` and `figma.mixed` is returned as `"__MIXED__"`. Covers anything the dedicated tools don't, without per-call limits
+
+```js
+// execute_code example: darken every image fill in a frame
+const frame = await figma.getNodeByIdAsync("1:2");
+const changed = [];
+for (const node of frame.findAll((n) => "fills" in n && Array.isArray(n.fills))) {
+  if (!node.fills.some((f) => f.type === "IMAGE")) continue;
+  node.fills = node.fills.map((f) =>
+    f.type === "IMAGE" ? { ...f, filters: { ...f.filters, exposure: -0.3 } } : f
+  );
+  changed.push(node.id);
+}
+return { changed };
+```
 
 ### Connection Management
 
