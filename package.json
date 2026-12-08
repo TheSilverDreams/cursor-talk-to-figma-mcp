@@ -1,7 +1,24 @@
 {
   "name": "cursor-talk-to-figma-mcp",
-  "description": "Cursor Talk to Figma MCP",
-  "version": "0.3.5",
+  "description": "Talk to Figma Plus — unpublished fork of cursor-talk-to-figma-mcp with execute_code, set_node_props, and a Node.js WebSocket relay",
+  "version": "0.3.6",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/TheSilverDreams/cursor-talk-to-figma-mcp"
+  },
+  "author": "Igor (TheSilverDreams)",
+  "contributors": [
+    "sonnylazuardi",
+    "Grab"
+  ],
+  "keywords": [
+    "figma",
+    "mcp",
+    "cursor",
+    "claude",
+    "design"
+  ],
   "module": "dist/server.js",
   "main": "dist/server.js",
   "bin": {
@@ -9,7 +26,12 @@
   },
   "files": [
     "dist",
-    "README.md"
+    "README.md",
+    "docs",
+    "CONTRIBUTING.md",
+    "LICENSE",
+    "src/cursor_mcp_plugin",
+    "src/socket-node.js"
   ],
   "type": "module",
   "scripts": {
@@ -19,8 +41,7 @@
     "setup": "./scripts/setup.sh",
     "build": "tsup",
     "build:watch": "tsup --watch",
-    "dev": "bun run build:watch",
-    "pub:release": "bun run build && npm publish"
+    "dev": "bun run build:watch"
   },
   "devDependencies": {
     "@types/bun": "latest",

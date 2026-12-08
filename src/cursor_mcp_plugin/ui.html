@@ -1,217 +1,153 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>Cursor MCP Plugin</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Talk to Figma Plus</title>
     <style>
-      body {
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+      :root {
+        --bg-base: #1e1e1e;
+        --bg-surface: #2c2c2c;
+        --bg-elevated: #383838;
+        --bg-input: #2c2c2c;
+        --border: rgba(255, 255, 255, 0.1);
+        --border-strong: rgba(255, 255, 255, 0.16);
+        --text-primary: rgba(255, 255, 255, 0.9);
+        --text-secondary: rgba(255, 255, 255, 0.55);
+        --text-tertiary: rgba(255, 255, 255, 0.4);
+        --accent: #0d99ff;
+        --accent-hover: #0b87e0;
+        --accent-muted: rgba(13, 153, 255, 0.18);
+        --success-bg: rgba(20, 174, 92, 0.14);
+        --success-fg: #3dd68c;
+        --danger-bg: rgba(242, 72, 72, 0.14);
+        --danger-fg: #ff8a8a;
+        --info-bg: rgba(13, 153, 255, 0.12);
+        --info-fg: #7cc4ff;
+        --radius-sm: 4px;
+        --radius-md: 6px;
+        --radius-lg: 8px;
+        --space-xs: 4px;
+        --space-sm: 8px;
+        --space-md: 12px;
+        --space-lg: 16px;
+        --font: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
           Helvetica, Arial, sans-serif;
+        --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+          monospace;
+        --tap-min: 36px;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        font-family: var(--font);
         margin: 0;
-        padding: 20px;
-        color: #e0e0e0;
-        background-color: #1e1e1e;
+        padding: var(--space-md);
+        color: var(--text-primary);
+        background-color: var(--bg-base);
+        font-size: 12px;
+        line-height: 1.45;
+        -webkit-font-smoothing: antialiased;
       }
 
       .container {
         display: flex;
         flex-direction: column;
-        height: 100%;
+        max-width: 100%;
       }
 
-      h1 {
-        font-size: 16px;
+      .app-header {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: var(--space-sm);
+        margin-bottom: var(--space-md);
+        padding-bottom: var(--space-md);
+        border-bottom: 1px solid var(--border);
+      }
+
+      .brand-title {
+        margin: 0;
+        font-size: 13px;
         font-weight: 600;
-        margin-bottom: 10px;
-        color: #ffffff;
+        letter-spacing: -0.01em;
+        color: var(--text-primary);
       }
 
-      h2 {
-        font-size: 14px;
+      .brand-subtitle {
+        margin: var(--space-xs) 0 0;
+        font-size: 11px;
+        color: var(--text-secondary);
+        max-width: 200px;
+      }
+
+      .lang-switch {
+        display: flex;
+        flex-shrink: 0;
+        gap: 2px;
+        padding: 2px;
+        background: var(--bg-surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+      }
+
+      .lang-btn {
+        margin: 0;
+        min-width: 32px;
+        min-height: 28px;
+        padding: 4px 6px;
+        font-size: 10px;
         font-weight: 600;
-        margin-top: 20px;
-        margin-bottom: 8px;
-        color: #ffffff;
-      }
-
-      button {
-        background-color: #18a0fb;
+        letter-spacing: 0.02em;
+        color: var(--text-secondary);
+        background: transparent;
         border: none;
-        color: white;
-        padding: 8px 12px;
-        border-radius: 6px;
-        margin-top: 8px;
-        margin-bottom: 8px;
+        border-radius: var(--radius-sm);
         cursor: pointer;
-        font-size: 14px;
-        transition: background-color 0.2s;
       }
 
-      button:hover {
-        background-color: #0d8ee0;
+      .lang-btn:hover {
+        color: var(--text-primary);
+        background: var(--bg-elevated);
       }
 
-      button.secondary {
-        background-color: #3d3d3d;
-        color: #e0e0e0;
-      }
-
-      button.secondary:hover {
-        background-color: #4d4d4d;
-      }
-
-      button:disabled {
-        background-color: #333333;
-        color: #666666;
-        cursor: not-allowed;
-      }
-
-      input {
-        border: 1px solid #444444;
-        border-radius: 4px;
-        padding: 8px;
-        margin-bottom: 12px;
-        font-size: 14px;
-        width: 100%;
-        box-sizing: border-box;
-        background-color: #2d2d2d;
-        color: #e0e0e0;
-      }
-
-      label {
-        display: block;
-        margin-bottom: 4px;
-        font-size: 12px;
-        font-weight: 500;
-        color: #cccccc;
-      }
-
-      .status {
-        margin-top: 16px;
-        padding: 12px;
-        border-radius: 6px;
-        font-size: 14px;
-      }
-
-      .status.connected {
-        background-color: #1a472a;
-        color: #4ade80;
-      }
-
-      .status.disconnected {
-        background-color: #471a1a;
-        color: #ff9999;
-      }
-
-      .status.info {
-        background-color: #1a3147;
-        color: #66b3ff;
-      }
-
-      .toggle-container {
-        display: flex;
-        align-items: center;
-        margin-bottom: 12px;
-      }
-
-      .toggle-switch {
-        position: relative;
-        display: inline-block;
-        width: 40px;
-        height: 20px;
-        margin-right: 8px;
-      }
-
-      .toggle-switch input {
-        opacity: 0;
-        width: 0;
-        height: 0;
-        margin: 0;
-      }
-
-      .toggle-slider {
-        position: absolute;
-        cursor: pointer;
-        top: 0;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        background-color: #444444;
-        transition: 0.4s;
-        border-radius: 20px;
-      }
-
-      .toggle-slider:before {
-        position: absolute;
-        content: "";
-        height: 16px;
-        width: 16px;
-        left: 2px;
-        bottom: 2px;
-        background-color: white;
-        transition: 0.4s;
-        border-radius: 50%;
-      }
-
-      input:checked + .toggle-slider {
-        background-color: #18a0fb;
-      }
-
-      input:checked + .toggle-slider:before {
-        transform: translateX(20px);
-      }
-
-      .section {
-        margin-bottom: 24px;
-      }
-
-      .hidden {
-        display: none;
-      }
-
-      .logo {
-        width: 50px;
-        height: 50px;
-      }
-
-      .header {
-        display: flex;
-        align-items: center;
-        margin-bottom: 16px;
-      }
-
-      .header-text {
-        margin-left: 12px;
-      }
-
-      .header-text h1 {
-        margin: 0;
-        font-size: 16px;
-      }
-
-      .header-text p {
-        margin: 4px 0 0 0;
-        font-size: 12px;
-        color: #999999;
+      .lang-btn.active {
+        color: var(--text-primary);
+        background: var(--bg-elevated);
+        box-shadow: 0 0 0 1px var(--border-strong);
       }
 
       .tabs {
         display: flex;
-        border-bottom: 1px solid #444444;
-        margin-bottom: 16px;
+        gap: var(--space-xs);
+        margin-bottom: var(--space-md);
+        border-bottom: 1px solid var(--border);
       }
 
       .tab {
-        padding: 8px 16px;
+        flex: 1;
+        padding: var(--space-sm) var(--space-xs);
         cursor: pointer;
-        font-size: 14px;
+        font-size: 11px;
         font-weight: 500;
-        color: #999999;
+        text-align: center;
+        color: var(--text-secondary);
+        border-bottom: 2px solid transparent;
+        margin-bottom: -1px;
+        transition: color 0.15s, border-color 0.15s;
+        user-select: none;
+      }
+
+      .tab:hover {
+        color: var(--text-primary);
       }
 
       .tab.active {
-        border-bottom: 2px solid #18a0fb;
-        color: #18a0fb;
+        border-bottom-color: var(--accent);
+        color: var(--accent);
       }
 
       .tab-content {
@@ -222,8 +158,172 @@
         display: block;
       }
 
+      .section {
+        margin-bottom: var(--space-lg);
+      }
+
+      .section-title {
+        margin: 0 0 var(--space-sm);
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--text-primary);
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+
+      .field {
+        margin-bottom: var(--space-md);
+      }
+
+      label {
+        display: block;
+        margin-bottom: var(--space-xs);
+        font-size: 11px;
+        font-weight: 500;
+        color: var(--text-secondary);
+      }
+
+      input[type="number"],
+      input[type="text"],
+      textarea {
+        width: 100%;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-md);
+        padding: var(--space-sm) var(--space-md);
+        font-size: 12px;
+        background-color: var(--bg-input);
+        color: var(--text-primary);
+        font-family: inherit;
+      }
+
+      input:focus,
+      textarea:focus {
+        outline: none;
+        border-color: var(--accent);
+        box-shadow: 0 0 0 1px var(--accent-muted);
+      }
+
+      input:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+      }
+
+      textarea {
+        font-family: var(--font-mono);
+        font-size: 11px;
+        resize: vertical;
+        min-height: 88px;
+      }
+
+      .btn-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-sm);
+      }
+
+      button {
+        font-family: inherit;
+        border: none;
+        color: #fff;
+        min-height: var(--tap-min);
+        padding: 0 var(--space-md);
+        border-radius: var(--radius-md);
+        cursor: pointer;
+        font-size: 12px;
+        font-weight: 500;
+        transition: background-color 0.15s, opacity 0.15s;
+      }
+
+      button.primary {
+        background-color: var(--accent);
+        width: 100%;
+      }
+
+      button.primary:hover:not(:disabled) {
+        background-color: var(--accent-hover);
+      }
+
+      button.secondary {
+        background-color: var(--bg-elevated);
+        color: var(--text-primary);
+        border: 1px solid var(--border-strong);
+        width: 100%;
+      }
+
+      button.secondary:hover:not(:disabled) {
+        background-color: #444;
+      }
+
+      button.compact {
+        width: auto;
+        min-height: var(--tap-min);
+        padding: 0 var(--space-sm);
+        font-size: 11px;
+      }
+
+      button:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+
+      .channel-row {
+        display: flex;
+        gap: var(--space-sm);
+        align-items: stretch;
+      }
+
+      .channel-row input {
+        flex: 1;
+        min-width: 0;
+        font-family: var(--font-mono);
+        font-size: 11px;
+      }
+
+      .status {
+        margin-top: var(--space-sm);
+        padding: var(--space-md);
+        border-radius: var(--radius-lg);
+        font-size: 11px;
+        line-height: 1.5;
+        border: 1px solid transparent;
+      }
+
+      .status.connected {
+        background-color: var(--success-bg);
+        color: var(--success-fg);
+        border-color: rgba(61, 214, 140, 0.25);
+      }
+
+      .status.disconnected {
+        background-color: var(--danger-bg);
+        color: var(--danger-fg);
+        border-color: rgba(255, 138, 138, 0.2);
+      }
+
+      .status.info {
+        background-color: var(--info-bg);
+        color: var(--info-fg);
+        border-color: rgba(124, 196, 255, 0.2);
+      }
+
+      .status code,
+      .prose code {
+        display: inline-block;
+        margin-top: var(--space-xs);
+        padding: 2px 6px;
+        font-family: var(--font-mono);
+        font-size: 10px;
+        background: rgba(0, 0, 0, 0.35);
+        border-radius: var(--radius-sm);
+        word-break: break-all;
+      }
+
+      .hidden {
+        display: none !important;
+      }
+
       .link {
-        color: #18a0fb;
+        color: var(--accent);
         text-decoration: none;
         cursor: pointer;
       }
@@ -232,155 +332,537 @@
         text-decoration: underline;
       }
 
-      .header-logo {
-        padding: 16px;
-        border-radius: 16px;
-        background-color: #333;
+      .prose {
+        margin: 0 0 var(--space-md);
+        color: var(--text-secondary);
+        font-size: 11px;
       }
 
-      .header-logo-image {
-        width: 24px;
-        height: 24px;
-        object-fit: contain;
+      .prose strong {
+        color: var(--text-primary);
+        font-weight: 600;
       }
-      /* Progress styles */
+
+      .prose ol,
+      .prose ul {
+        margin: var(--space-sm) 0;
+        padding-left: 1.2rem;
+      }
+
+      .prose li {
+        margin-bottom: var(--space-xs);
+      }
+
+      .hint-box {
+        padding: var(--space-md);
+        background: var(--bg-surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg);
+        margin-bottom: var(--space-md);
+      }
+
+      .hint-box .cmd {
+        display: block;
+        margin-top: var(--space-xs);
+        padding: var(--space-sm);
+        font-family: var(--font-mono);
+        font-size: 10px;
+        background: var(--bg-base);
+        border-radius: var(--radius-sm);
+        color: var(--text-primary);
+        word-break: break-all;
+      }
+
+      .progress-track {
+        width: 100%;
+        height: 6px;
+        background-color: var(--bg-elevated);
+        border-radius: var(--radius-sm);
+        margin-top: var(--space-sm);
+        overflow: hidden;
+      }
+
+      .progress-fill {
+        width: 0%;
+        height: 100%;
+        background-color: var(--accent);
+        border-radius: var(--radius-sm);
+        transition: width 0.3s ease;
+      }
+
+      .progress-meta {
+        display: flex;
+        justify-content: space-between;
+        margin-top: var(--space-xs);
+        font-size: 10px;
+        color: var(--text-tertiary);
+      }
+
       .operation-complete {
-        color: #4ade80;
+        color: var(--success-fg);
       }
+
       .operation-error {
-        color: #ff9999;
+        color: var(--danger-fg);
+      }
+
+      .badge-list {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+
+      .badge-list li {
+        position: relative;
+        padding-left: var(--space-md);
+        margin-bottom: var(--space-sm);
+        color: var(--text-secondary);
+        font-size: 11px;
+      }
+
+      .badge-list li::before {
+        content: "";
+        position: absolute;
+        left: 0;
+        top: 0.55em;
+        width: 4px;
+        height: 4px;
+        border-radius: 50%;
+        background: var(--accent);
+      }
+
+      .fine-print {
+        font-size: 10px;
+        color: var(--text-tertiary);
+        margin-top: var(--space-lg);
+        line-height: 1.4;
       }
     </style>
   </head>
 
   <body>
     <div class="container">
-      <div class="header">
-        <div class="header-text">
-          <h1>Talk To Figma MCP Plugin</h1>
-          <p>Connect Figma to Cursor AI using MCP</p>
+      <header class="app-header">
+        <div class="brand">
+          <h1 class="brand-title" data-i18n="app.title">Talk to Figma Plus</h1>
+          <p class="brand-subtitle" data-i18n="app.subtitle">
+            MCP bridge for Cursor and Claude Code
+          </p>
         </div>
-      </div>
+        <div class="lang-switch" role="group" aria-label="Language">
+          <button type="button" class="lang-btn active" data-lang="en">EN</button>
+          <button type="button" class="lang-btn" data-lang="ru">RU</button>
+          <button type="button" class="lang-btn" data-lang="zh">中文</button>
+        </div>
+      </header>
 
-      <div class="tabs">
-        <div id="tab-connection" class="tab active">Connection</div>
-        <div id="tab-about" class="tab">About</div>
-      </div>
+      <nav class="tabs" role="tablist">
+        <div id="tab-connection" class="tab active" role="tab" data-i18n="tabs.connection">
+          Connection
+        </div>
+        <div id="tab-guide" class="tab" role="tab" data-i18n="tabs.guide">Guide</div>
+        <div id="tab-about" class="tab" role="tab" data-i18n="tabs.about">About</div>
+      </nav>
 
-      <div id="content-connection" class="tab-content active">
+      <div id="content-connection" class="tab-content active" role="tabpanel">
         <div class="section">
-          <div style="margin-bottom: 16px">
-            <button id="btn-connect" class="primary" style="width: 100%">
-              Connect
+          <button id="btn-connect" type="button" class="primary" data-i18n="connection.connect">
+            Connect
+          </button>
+        </div>
+
+        <div id="port-container" class="field">
+          <label for="port" data-i18n="connection.portLabel">WebSocket relay port</label>
+          <input
+            type="number"
+            id="port"
+            placeholder="3055"
+            value="3055"
+            min="1024"
+            max="65535"
+          />
+        </div>
+
+        <div id="channel-container" class="field hidden">
+          <label for="channel" data-i18n="connection.channelLabel">Channel (auto-joined)</label>
+          <div class="channel-row">
+            <input type="text" id="channel" readonly />
+            <button
+              id="btn-copy-channel"
+              type="button"
+              class="secondary compact"
+              data-i18n="connection.copyChannel"
+            >
+              Copy
             </button>
           </div>
-
-          <div id="port-container">
-            <label for="port">WebSocket Server Port</label>
-            <input
-              type="number"
-              id="port"
-              placeholder="3055"
-              value="3055"
-              min="1024"
-              max="65535"
-            />
-          </div>
         </div>
 
-        <div id="connection-status" class="status disconnected">
-          Not connected to Cursor MCP server
+        <div id="connection-status" class="status disconnected" data-i18n="status.disconnected">
+          Not connected to the MCP relay
         </div>
 
         <div id="mcp-config" class="section hidden">
-          <h2>MCP Configuration</h2>
-          <p>
-            Copy this configuration to your <code>mcp.json</code> file in
-            Cursor:
+          <h2 class="section-title" data-i18n="mcp.title">MCP configuration</h2>
+          <p class="prose" data-i18n="mcp.hint">
+            Copy into <code>mcp.json</code> in Cursor or Claude Code:
           </p>
-          <textarea
-            id="mcp-json"
-            rows="5"
-            readonly
-            style="
-              width: 100%;
-              background: #2d2d2d;
-              color: #e0e0e0;
-              padding: 12px;
-              border: 1px solid #444444;
-              border-radius: 4px;
-              font-family: monospace;
-              margin-bottom: 8px;
-            "
-          ></textarea>
-          <button id="btn-copy" class="secondary">Copy to Clipboard</button>
+          <textarea id="mcp-json" rows="6" readonly></textarea>
+          <div class="btn-row" style="margin-top: var(--space-sm)">
+            <button id="btn-copy" type="button" class="secondary" data-i18n="mcp.copy">
+              Copy to clipboard
+            </button>
+          </div>
         </div>
 
-        <!-- Add Progress Bar Section -->
         <div id="progress-container" class="section hidden">
-          <h2>Operation Progress</h2>
-          <div id="progress-message">No operation in progress</div>
-          <div
-            style="
-              width: 100%;
-              background-color: #444;
-              border-radius: 4px;
-              margin-top: 8px;
-            "
-          >
-            <div
-              id="progress-bar"
-              style="
-                width: 0%;
-                height: 8px;
-                background-color: #18a0fb;
-                border-radius: 4px;
-                transition: width 0.3s;
-              "
-            ></div>
+          <h2 class="section-title" data-i18n="progress.title">Operation progress</h2>
+          <div id="progress-message" data-i18n="progress.none">No operation in progress</div>
+          <div class="progress-track">
+            <div id="progress-bar" class="progress-fill"></div>
           </div>
-          <div
-            style="
-              display: flex;
-              justify-content: space-between;
-              margin-top: 4px;
-              font-size: 12px;
-            "
-          >
-            <div id="progress-status">Not started</div>
+          <div class="progress-meta">
+            <div id="progress-status" data-i18n="progress.notStarted">Not started</div>
             <div id="progress-percentage">0%</div>
           </div>
         </div>
       </div>
 
-      <div id="content-about" class="tab-content">
+      <div id="content-guide" class="tab-content" role="tabpanel">
         <div class="section">
-          <h2>About Talk To Figma Plugin</h2>
-          <p>
-            This plugin allows Cursor AI to communicate with Figma, enabling
-            AI-assisted design operations.
+          <h2 class="section-title" data-i18n="guide.quickStart">Quick start</h2>
+          <p class="prose" data-i18n="guide.intro">
+            Run the local WebSocket relay, start the MCP server in your IDE, then connect from this panel.
+          </p>
+
+          <div class="hint-box">
+            <strong data-i18n="guide.relayBun">Bun (from this repo)</strong>
+            <code class="cmd">bun socket</code>
+            <strong style="display: block; margin-top: var(--space-md)" data-i18n="guide.relayBunx"
+              >Published socket package</strong
+            >
+            <code class="cmd">bunx cursor-talk-to-figma-socket</code>
+            <strong style="display: block; margin-top: var(--space-md)" data-i18n="guide.relayNode"
+              >Node.js 18+ (no Bun)</strong
+            >
+            <code class="cmd">node src/socket-node.js</code>
+            <span class="prose" style="margin-top: var(--space-sm); display: block" data-i18n="guide.relayNote"
+              >Default port 3055 on 127.0.0.1. Override with HOST and PORT.</span
+            >
+          </div>
+
+          <ol class="prose">
+            <li data-i18n="guide.step1">Start the relay in a terminal.</li>
+            <li data-i18n="guide.step2">Add the MCP server config to Cursor or Claude Code.</li>
+            <li data-i18n="guide.step3">Click Connect here; a channel is joined automatically.</li>
+            <li data-i18n="guide.step4">In the agent, call join_channel with the same channel name.</li>
+          </ol>
+
+          <h2 class="section-title" data-i18n="guide.forkTitle">Plus fork highlights</h2>
+          <ul class="badge-list">
+            <li data-i18n="guide.fork1">execute_code — run Plugin API JavaScript from the agent</li>
+            <li data-i18n="guide.fork2">set_node_props — batch fills, effects, text, and layout props</li>
+            <li data-i18n="guide.fork3">Node.js WebSocket relay alongside Bun</li>
+          </ul>
+        </div>
+      </div>
+
+      <div id="content-about" class="tab-content" role="tabpanel">
+        <div class="section">
+          <h2 class="section-title" data-i18n="about.title">About</h2>
+          <p class="prose">
+            <span data-i18n="about.desc"
+              >Connects Figma to AI agents via MCP for design automation.</span
+            >
             <a
               class="link"
-              onclick="window.open(`https://github.com/grab/cursor-talk-to-figma-mcp`, '_blank')"
-              >Github</a
+              href="#"
+              id="link-upstream"
+              data-i18n="about.upstream"
+              >Upstream: grab/cursor-talk-to-figma-mcp</a
             >
           </p>
-          <p>Version: 1.1.0</p>
+          <p class="prose">
+            <span data-i18n="about.license">Licensed under MIT (same as upstream).</span>
+            <span data-i18n="about.versionLabel">Version</span>: <span id="about-version">0.3.6</span>
+          </p>
 
-          <h2>How to Use</h2>
-          <ol>
-            <li>Make sure the MCP server is running in Cursor</li>
-            <li>Connect to the server using the port number (default: 3055)</li>
-            <li>Once connected, you can interact with Figma through Cursor</li>
-          </ol>
-          <p style="font-size: 11px; color: #888; margin-top: 16px;">
-            Anonymous usage analytics (plugin opens, command names, success/error) are sent to Google Analytics to help improve the plugin. No file content or personal data is collected.
+          <h2 class="section-title" data-i18n="about.upgradesTitle">Fork upgrades</h2>
+          <ul class="badge-list">
+            <li data-i18n="about.upgrade1">execute_code with JSON-safe results and node summaries</li>
+            <li data-i18n="about.upgrade2">set_node_props for gradients, images, effects, and text</li>
+            <li data-i18n="about.upgrade3">socket-node.js relay for environments without Bun</li>
+            <li data-i18n="about.upgrade4">Improved MCP tooling and documentation in this repo</li>
+          </ul>
+
+          <p class="fine-print" data-i18n="about.analytics">
+            Anonymous usage analytics (opens, command names, success/error) may be sent to help improve the plugin. No file content or personal data is collected.
           </p>
         </div>
       </div>
     </div>
 
     <script>
+      const LANG_STORAGE_KEY = "talk-to-figma-plus-lang";
+
+      const I18N = {
+        en: {
+          "app.title": "Talk to Figma Plus",
+          "app.subtitle": "MCP bridge for Cursor and Claude Code",
+          "tabs.connection": "Connection",
+          "tabs.guide": "Guide",
+          "tabs.about": "About",
+          "connection.connect": "Connect",
+          "connection.disconnect": "Disconnect",
+          "connection.portLabel": "WebSocket relay port",
+          "connection.channelLabel": "Channel (auto-joined)",
+          "connection.copyChannel": "Copy",
+          "connection.channelCopied": "Copied",
+          "status.disconnected": "Not connected to the MCP relay",
+          "status.connected": "Connected to the MCP relay",
+          "status.connecting": "Connecting…",
+          "status.disconnecting": "Disconnecting…",
+          "status.alreadyConnected": "Already connected to server",
+          "status.disconnectedServer": "Disconnected from server",
+          "status.connectionError": "Connection error",
+          "status.errorPrefix": "Error",
+          "status.connectedChannel": "Connected on channel:",
+          "status.relayHint":
+            "Start the relay, then connect. Example:",
+          "mcp.title": "MCP configuration",
+          "mcp.hint": "Copy into mcp.json in Cursor or Claude Code:",
+          "mcp.copy": "Copy to clipboard",
+          "mcp.copied": "Copied",
+          "progress.title": "Operation progress",
+          "progress.none": "No operation in progress",
+          "progress.inProgress": "Operation in progress",
+          "progress.notStarted": "Not started",
+          "progress.started": "Started",
+          "progress.inProgressStatus": "In progress",
+          "progress.completed": "Completed",
+          "progress.error": "Error",
+          "guide.quickStart": "Quick start",
+          "guide.intro":
+            "Run the local WebSocket relay, start the MCP server in your IDE, then connect from this panel.",
+          "guide.relayBun": "Bun (from this repo)",
+          "guide.relayBunx": "Published socket package",
+          "guide.relayNode": "Node.js 18+ (no Bun)",
+          "guide.relayNote":
+            "Default port 3055 on 127.0.0.1. Override with HOST and PORT.",
+          "guide.step1": "Start the relay in a terminal.",
+          "guide.step2": "Add the MCP server config to Cursor or Claude Code.",
+          "guide.step3": "Click Connect here; a channel is joined automatically.",
+          "guide.step4":
+            "In the agent, call join_channel with the same channel name.",
+          "guide.forkTitle": "Plus fork highlights",
+          "guide.fork1": "execute_code — run Plugin API JavaScript from the agent",
+          "guide.fork2": "set_node_props — batch fills, effects, text, and layout props",
+          "guide.fork3": "Node.js WebSocket relay alongside Bun",
+          "about.title": "About",
+          "about.desc":
+            "Connects Figma to AI agents via MCP for design automation.",
+          "about.upstream": "Upstream: grab/cursor-talk-to-figma-mcp",
+          "about.license": "Licensed under MIT (same as upstream).",
+          "about.versionLabel": "Version",
+          "about.upgradesTitle": "Fork upgrades",
+          "about.upgrade1":
+            "execute_code with JSON-safe results and node summaries",
+          "about.upgrade2":
+            "set_node_props for gradients, images, effects, and text",
+          "about.upgrade3": "socket-node.js relay for environments without Bun",
+          "about.upgrade4": "Improved MCP tooling and documentation in this repo",
+          "about.analytics":
+            "Anonymous usage analytics (opens, command names, success/error) may be sent to help improve the plugin. No file content or personal data is collected.",
+        },
+        ru: {
+          "app.title": "Talk to Figma Plus",
+          "app.subtitle": "MCP-мост для Cursor и Claude Code",
+          "tabs.connection": "Подключение",
+          "tabs.guide": "Гайд",
+          "tabs.about": "О плагине",
+          "connection.connect": "Подключить",
+          "connection.disconnect": "Отключить",
+          "connection.portLabel": "Порт WebSocket-реле",
+          "connection.channelLabel": "Канал (подключение автоматически)",
+          "connection.copyChannel": "Копировать",
+          "connection.channelCopied": "Скопировано",
+          "status.disconnected": "Нет подключения к MCP-реле",
+          "status.connected": "Подключено к MCP-реле",
+          "status.connecting": "Подключение…",
+          "status.disconnecting": "Отключение…",
+          "status.alreadyConnected": "Уже подключено к серверу",
+          "status.disconnectedServer": "Отключено от сервера",
+          "status.connectionError": "Ошибка подключения",
+          "status.errorPrefix": "Ошибка",
+          "status.connectedChannel": "Подключено в канале:",
+          "status.relayHint":
+            "Запустите реле, затем подключитесь. Пример:",
+          "mcp.title": "Конфигурация MCP",
+          "mcp.hint": "Скопируйте в mcp.json в Cursor или Claude Code:",
+          "mcp.copy": "Копировать в буфер",
+          "mcp.copied": "Скопировано",
+          "progress.title": "Ход операции",
+          "progress.none": "Нет активной операции",
+          "progress.inProgress": "Операция выполняется",
+          "progress.notStarted": "Не начато",
+          "progress.started": "Начато",
+          "progress.inProgressStatus": "Выполняется",
+          "progress.completed": "Завершено",
+          "progress.error": "Ошибка",
+          "guide.quickStart": "Быстрый старт",
+          "guide.intro":
+            "Запустите локальное WebSocket-реле, поднимите MCP-сервер в IDE и подключитесь из этой панели.",
+          "guide.relayBun": "Bun (из этого репозитория)",
+          "guide.relayBunx": "Опубликованный socket-пакет",
+          "guide.relayNode": "Node.js 18+ (без Bun)",
+          "guide.relayNote":
+            "Порт по умолчанию 3055 на 127.0.0.1. HOST и PORT — через переменные окружения.",
+          "guide.step1": "Запустите реле в терминале.",
+          "guide.step2": "Добавьте конфиг MCP в Cursor или Claude Code.",
+          "guide.step3": "Нажмите Подключить — канал создаётся автоматически.",
+          "guide.step4":
+            "В агенте вызовите join_channel с тем же именем канала.",
+          "guide.forkTitle": "Особенности форка Plus",
+          "guide.fork1": "execute_code — выполнение JavaScript Plugin API из агента",
+          "guide.fork2": "set_node_props — пакетное изменение заливок, эффектов и текста",
+          "guide.fork3": "WebSocket-реле на Node.js в дополнение к Bun",
+          "about.title": "О плагине",
+          "about.desc":
+            "Связывает Figma с AI-агентами через MCP для автоматизации дизайна.",
+          "about.upstream": "Upstream: grab/cursor-talk-to-figma-mcp",
+          "about.license": "Лицензия MIT (как у upstream).",
+          "about.versionLabel": "Версия",
+          "about.upgradesTitle": "Улучшения форка",
+          "about.upgrade1":
+            "execute_code с JSON-безопасными результатами и сводками узлов",
+          "about.upgrade2":
+            "set_node_props для градиентов, изображений, эффектов и текста",
+          "about.upgrade3": "socket-node.js для окружений без Bun",
+          "about.upgrade4": "Расширенные MCP-инструменты и документация в репозитории",
+          "about.analytics":
+            "Анонимная аналитика (открытия, имена команд, успех/ошибка) может отправляться для улучшения плагина. Содержимое файлов и персональные данные не собираются.",
+        },
+        zh: {
+          "app.title": "Talk to Figma Plus",
+          "app.subtitle": "面向 Cursor 与 Claude Code 的 MCP 桥接",
+          "tabs.connection": "连接",
+          "tabs.guide": "指南",
+          "tabs.about": "关于",
+          "connection.connect": "连接",
+          "connection.disconnect": "断开",
+          "connection.portLabel": "WebSocket 中继端口",
+          "connection.channelLabel": "频道（自动加入）",
+          "connection.copyChannel": "复制",
+          "connection.channelCopied": "已复制",
+          "status.disconnected": "未连接 MCP 中继",
+          "status.connected": "已连接 MCP 中继",
+          "status.connecting": "正在连接…",
+          "status.disconnecting": "正在断开…",
+          "status.alreadyConnected": "已连接到服务器",
+          "status.disconnectedServer": "已从服务器断开",
+          "status.connectionError": "连接错误",
+          "status.errorPrefix": "错误",
+          "status.connectedChannel": "已加入频道：",
+          "status.relayHint": "先启动中继，再连接。示例：",
+          "mcp.title": "MCP 配置",
+          "mcp.hint": "复制到 Cursor 或 Claude Code 的 mcp.json：",
+          "mcp.copy": "复制到剪贴板",
+          "mcp.copied": "已复制",
+          "progress.title": "操作进度",
+          "progress.none": "当前无进行中的操作",
+          "progress.inProgress": "操作进行中",
+          "progress.notStarted": "未开始",
+          "progress.started": "已开始",
+          "progress.inProgressStatus": "进行中",
+          "progress.completed": "已完成",
+          "progress.error": "错误",
+          "guide.quickStart": "快速开始",
+          "guide.intro":
+            "在本地运行 WebSocket 中继，在 IDE 中启动 MCP 服务器，然后在此面板连接。",
+          "guide.relayBun": "Bun（本仓库）",
+          "guide.relayBunx": "已发布的 socket 包",
+          "guide.relayNode": "Node.js 18+（无需 Bun）",
+          "guide.relayNote":
+            "默认 127.0.0.1:3055。可通过 HOST 与 PORT 环境变量覆盖。",
+          "guide.step1": "在终端启动中继。",
+          "guide.step2": "在 Cursor 或 Claude Code 中添加 MCP 配置。",
+          "guide.step3": "点击连接；频道会自动加入。",
+          "guide.step4": "在代理中调用 join_channel，使用相同频道名。",
+          "guide.forkTitle": "Plus 分支亮点",
+          "guide.fork1": "execute_code — 从代理运行 Plugin API JavaScript",
+          "guide.fork2": "set_node_props — 批量修改填充、效果与文本",
+          "guide.fork3": "除 Bun 外支持 Node.js WebSocket 中继",
+          "about.title": "关于",
+          "about.desc": "通过 MCP 将 Figma 与 AI 代理连接，实现设计自动化。",
+          "about.upstream": "上游：grab/cursor-talk-to-figma-mcp",
+          "about.license": "MIT 许可证（与上游相同）。",
+          "about.versionLabel": "版本",
+          "about.upgradesTitle": "分支增强",
+          "about.upgrade1": "execute_code：JSON 安全结果与节点摘要",
+          "about.upgrade2": "set_node_props：渐变、图像、效果与文本",
+          "about.upgrade3": "无 Bun 环境可使用 socket-node.js 中继",
+          "about.upgrade4": "本仓库改进的 MCP 工具与文档",
+          "about.analytics":
+            "可能发送匿名使用分析（打开次数、命令名、成功/失败）以改进插件。不收集文件内容或个人数据。",
+        },
+      };
+
+      let currentLang = localStorage.getItem(LANG_STORAGE_KEY) || "en";
+      if (!I18N[currentLang]) currentLang = "en";
+
+      function t(key, vars) {
+        const dict = I18N[currentLang] || I18N.en;
+        let str = dict[key] ?? I18N.en[key] ?? key;
+        if (vars) {
+          Object.keys(vars).forEach((k) => {
+            str = str.replace(new RegExp("\\{" + k + "\\}", "g"), vars[k]);
+          });
+        }
+        return str;
+      }
+
+      function applyStaticI18n() {
+        document.querySelectorAll("[data-i18n]").forEach((el) => {
+          const key = el.getAttribute("data-i18n");
+          if (!key || key.startsWith("status.")) return;
+          const text = t(key);
+          if (el.tagName === "INPUT" || el.tagName === "TEXTAREA") {
+            el.placeholder = text;
+          } else {
+            el.textContent = text;
+          }
+        });
+        document.documentElement.lang =
+          currentLang === "zh" ? "zh-CN" : currentLang;
+        updateLangButtons();
+        refreshConnectButton();
+        refreshCopyButtons();
+      }
+
+      function updateLangButtons() {
+        document.querySelectorAll(".lang-btn").forEach((btn) => {
+          btn.classList.toggle("active", btn.dataset.lang === currentLang);
+        });
+      }
+
+      function setLanguage(lang) {
+        if (!I18N[lang]) return;
+        currentLang = lang;
+        localStorage.setItem(LANG_STORAGE_KEY, lang);
+        applyStaticI18n();
+        renderConnectionStatus();
+        refreshProgressIdleText();
+      }
+
+      document.querySelectorAll(".lang-btn").forEach((btn) => {
+        btn.addEventListener("click", () => setLanguage(btn.dataset.lang));
+      });
+
+      document.getElementById("link-upstream").addEventListener("click", (e) => {
+        e.preventDefault();
+        window.open("https://github.com/grab/cursor-talk-to-figma-mcp", "_blank");
+      });
+
       // WebSocket connection state
       const state = {
         connected: false,
@@ -389,14 +871,20 @@
         pendingRequests: new Map(),
         channel: null,
         commandTracking: new Map(),
+        statusSnapshot: {
+          isConnected: false,
+          mode: "disconnected",
+          customHtml: null,
+          channelName: null,
+          errorText: null,
+        },
+        lastProgress: null,
       };
 
       // --- Anonymous analytics (GA4 Measurement Protocol) ---
       const analytics = (() => {
         const MEASUREMENT_ID = "G-9YH0ER9BXC";
         const API_SECRET = "Xqiy0AtbQt-Xbx4bdoc8Kw";
-        // Set ?_dbg=1 on the parent URL or window.__ANALYTICS_DEBUG__ = true
-        // to route events through GA4 DebugView and log validation errors.
         const DEBUG = window.__ANALYTICS_DEBUG__ === true;
         const HOST = "https://www.google-analytics.com";
         const PATH = DEBUG ? "/debug/mp/collect" : "/mp/collect";
@@ -463,58 +951,161 @@
       })();
       analytics.track("plugin_open");
 
-      // UI Elements
       const portInput = document.getElementById("port");
       const connectButton = document.getElementById("btn-connect");
       const connectionStatus = document.getElementById("connection-status");
+      const channelContainer = document.getElementById("channel-container");
+      const channelInput = document.getElementById("channel");
+      const btnCopyChannel = document.getElementById("btn-copy-channel");
 
-      // Tabs
       const tabs = document.querySelectorAll(".tab");
       const tabContents = document.querySelectorAll(".tab-content");
 
-      // Add UI elements for progress tracking
       const progressContainer = document.getElementById("progress-container");
       const progressBar = document.getElementById("progress-bar");
       const progressMessage = document.getElementById("progress-message");
       const progressStatus = document.getElementById("progress-status");
       const progressPercentage = document.getElementById("progress-percentage");
 
-      // Initialize UI
-      function updateConnectionStatus(isConnected, message) {
-        state.connected = isConnected;
+      function refreshConnectButton() {
+        connectButton.textContent = state.connected
+          ? t("connection.disconnect")
+          : t("connection.connect");
+        connectButton.className = state.connected ? "secondary" : "primary";
+      }
 
-        let statusMessage =
-          message ||
-          (isConnected
-            ? "Connected to Cursor MCP server"
-            : "Not connected to Cursor MCP server");
+      function refreshCopyButtons() {
+        const copyMcp = document.getElementById("btn-copy");
+        if (!copyMcp.dataset.copying) {
+          copyMcp.textContent = t("mcp.copy");
+        }
+        if (!btnCopyChannel.dataset.copying) {
+          btnCopyChannel.textContent = t("connection.copyChannel");
+        }
+      }
 
-        // Add instructions for localhost when disconnected
-        if (!isConnected) {
-          statusMessage += `<br><br>Run this in your terminal, then connect<br><code>bunx cursor-talk-to-figma-socket</code>`;
+      function renderConnectionStatus() {
+        const snap = state.statusSnapshot;
+        let statusMessage;
+        let statusClass = snap.isConnected ? "connected" : "disconnected";
+
+        if (snap.mode === "info") {
+          statusClass = "info";
+        }
+
+        if (snap.customHtml) {
+          statusMessage = snap.customHtml;
+        } else if (snap.mode === "connecting") {
+          statusMessage = t("status.connecting");
+          statusClass = "info";
+        } else if (snap.mode === "disconnecting") {
+          statusMessage = t("status.disconnecting");
+          statusClass = "info";
+        } else if (snap.mode === "already") {
+          statusMessage = t("status.alreadyConnected");
+          statusClass = "connected";
+        } else if (snap.mode === "error" && snap.errorText) {
+          statusMessage =
+            t("status.errorPrefix") + ": " + escapeHtml(snap.errorText);
+        } else if (snap.mode === "channel" && snap.channelName) {
+          statusMessage =
+            t("status.connectedChannel") +
+            " <strong>" +
+            escapeHtml(snap.channelName) +
+            "</strong>";
+          statusClass = "connected";
+        } else if (snap.isConnected) {
+          statusMessage = t("status.connected");
+        } else {
+          statusMessage =
+            t("status.disconnected") +
+            "<br><br>" +
+            t("status.relayHint") +
+            "<br><code>bunx cursor-talk-to-figma-socket</code>";
         }
 
         connectionStatus.innerHTML = statusMessage;
-        connectionStatus.className = `status ${
-          isConnected ? "connected" : "disconnected"
-        }`;
+        connectionStatus.className = "status " + statusClass;
 
-        // Update connect button text and style based on connection state
-        connectButton.textContent = isConnected ? "Disconnect" : "Connect";
-        connectButton.className = isConnected ? "secondary" : "primary";
-        portInput.disabled = isConnected;
+        refreshConnectButton();
+        portInput.disabled = state.connected;
 
-        // Show/hide MCP config section
         const mcpConfig = document.getElementById("mcp-config");
-        mcpConfig.className = `section ${isConnected ? "" : "hidden"}`;
+        mcpConfig.classList.toggle("hidden", !state.connected);
 
-        // Update MCP config text when showing
-        if (isConnected) {
+        if (state.connected && state.channel) {
+          channelContainer.classList.remove("hidden");
+          channelInput.value = state.channel;
+        } else {
+          channelContainer.classList.add("hidden");
+          channelInput.value = "";
+        }
+
+        if (state.connected) {
           updateMcpConfig();
         }
       }
 
-      // Connect to WebSocket server
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function updateConnectionStatus(isConnected, message) {
+        state.connected = isConnected;
+        const snap = state.statusSnapshot;
+        snap.isConnected = isConnected;
+
+        if (message === "Connecting...") {
+          snap.mode = "connecting";
+          snap.customHtml = null;
+        } else if (message === "Disconnecting...") {
+          snap.mode = "disconnecting";
+          snap.customHtml = null;
+        } else if (message === "Already connected to server") {
+          snap.mode = "already";
+          snap.customHtml = null;
+        } else if (message === "Disconnected from server") {
+          snap.mode = "disconnected";
+          snap.customHtml = null;
+          snap.channelName = null;
+        } else if (message === "Connection error") {
+          snap.mode = "error";
+          snap.errorText = t("status.connectionError");
+          snap.customHtml = null;
+        } else if (
+          typeof message === "string" &&
+          message.indexOf("Connection error:") === 0
+        ) {
+          snap.mode = "error";
+          snap.errorText = message.replace(/^Connection error:\s*/, "");
+          snap.customHtml = null;
+        } else if (typeof message === "string" && message.indexOf("Error:") === 0) {
+          snap.mode = "error";
+          snap.errorText = message.replace(/^Error:\s*/, "");
+          snap.customHtml = null;
+        } else if (
+          typeof message === "string" &&
+          message.indexOf("Connected to server in channel:") !== -1
+        ) {
+          const match = message.match(/channel:\s*<strong>([^<]+)<\/strong>/i);
+          snap.channelName = match ? match[1] : state.channel;
+          snap.mode = "channel";
+          snap.customHtml = null;
+        } else if (typeof message === "string" && message.length > 0) {
+          snap.customHtml = message;
+          snap.mode = isConnected ? "custom-connected" : "custom";
+        } else if (!message) {
+          snap.mode = isConnected ? "connected" : "disconnected";
+          snap.customHtml = null;
+        }
+
+        renderConnectionStatus();
+      }
+
       async function connectToServer(port) {
         try {
           if (state.connected && state.socket) {
@@ -528,12 +1119,10 @@
           state.socket = new WebSocket(wsUrl);
 
           state.socket.onopen = () => {
-            // Generate random channel name
             const channelName = generateChannelName();
             console.log("Joining channel:", channelName);
             state.channel = channelName;
 
-            // Join the channel using the same format as App.tsx
             state.socket.send(
               JSON.stringify({
                 type: "join",
@@ -548,10 +1137,10 @@
               console.log("Received message:", data);
 
               if (data.type === "system") {
-                // Successfully joined channel
                 if (data.message && data.message.result) {
                   state.connected = true;
                   const channelName = data.channel;
+                  state.channel = channelName;
                   updateConnectionStatus(
                     true,
                     `Connected to server in channel: <strong>${channelName}</strong>`
@@ -561,7 +1150,6 @@
                     channel: channelName,
                   });
 
-                  // Notify the plugin code
                   parent.postMessage(
                     {
                       pluginMessage: {
@@ -587,6 +1175,7 @@
           state.socket.onclose = () => {
             state.connected = false;
             state.socket = null;
+            state.channel = null;
             updateConnectionStatus(false, "Disconnected from server");
           };
 
@@ -605,22 +1194,20 @@
         }
       }
 
-      // Disconnect from websocket server
       function disconnectFromServer() {
         if (state.socket) {
           state.socket.close();
           state.socket = null;
           state.connected = false;
+          state.channel = null;
           updateConnectionStatus(false, "Disconnected from server");
         }
       }
 
-      // Handle messages from the WebSocket
       async function handleSocketMessage(payload) {
         const data = payload.message;
         console.log("handleSocketMessage", data);
 
-        // If it's a response to a previous request
         if (data.id && state.pendingRequests.has(data.id)) {
           const { resolve, reject } = state.pendingRequests.get(data.id);
           state.pendingRequests.delete(data.id);
@@ -633,7 +1220,6 @@
           return;
         }
 
-        // If it's a new command
         if (data.command) {
           try {
             state.activeRequestId = data.id;
@@ -642,7 +1228,6 @@
               startedAt: Date.now(),
             });
 
-            // Send the command to the plugin code
             parent.postMessage(
               {
                 pluginMessage: {
@@ -655,7 +1240,6 @@
               "*"
             );
           } catch (error) {
-            // Send error back to WebSocket
             sendErrorResponse(
               data.id,
               error.message || "Error executing command"
@@ -679,7 +1263,6 @@
         analytics.track("command_executed", params);
       }
 
-      // Send a command to the WebSocket server
       async function sendCommand(command, params) {
         return new Promise((resolve, reject) => {
           if (!state.connected || !state.socket) {
@@ -703,7 +1286,6 @@
             })
           );
 
-          // Set timeout to reject the promise after 30 seconds
           setTimeout(() => {
             if (state.pendingRequests.has(id)) {
               state.pendingRequests.delete(id);
@@ -713,7 +1295,6 @@
         });
       }
 
-      // Send success response back to WebSocket
       function sendSuccessResponse(id, result) {
         if (!state.connected || !state.socket) {
           console.error("Cannot send response: socket not connected");
@@ -733,7 +1314,6 @@
         );
       }
 
-      // Send error response back to WebSocket
       function sendErrorResponse(id, errorMessage) {
         if (!state.connected || !state.socket) {
           console.error("Cannot send error response: socket not connected");
@@ -754,14 +1334,12 @@
         );
       }
 
-      // Helper to generate unique IDs
       function generateId() {
         return (
           Date.now().toString(36) + Math.random().toString(36).substr(2, 5)
         );
       }
 
-      // Add this function after the generateId() function
       function generateChannelName() {
         const characters = "abcdefghijklmnopqrstuvwxyz0123456789";
         let result = "";
@@ -773,68 +1351,71 @@
         return result;
       }
 
-      // Tab switching
       tabs.forEach((tab) => {
         tab.addEventListener("click", () => {
           tabs.forEach((t) => t.classList.remove("active"));
           tabContents.forEach((c) => c.classList.remove("active"));
 
           tab.classList.add("active");
-          const contentId = "content-" + tab.id.split("-")[1];
-          document.getElementById(contentId).classList.add("active");
+          const parts = tab.id.split("-");
+          const contentId = "content-" + parts.slice(1).join("-");
+          const panel = document.getElementById(contentId);
+          if (panel) panel.classList.add("active");
         });
       });
 
-      // Replace the separate connect/disconnect button listeners with a single toggle
       connectButton.addEventListener("click", () => {
         if (state.connected) {
           updateConnectionStatus(false, "Disconnecting...");
-          connectionStatus.className = "status info";
           disconnectFromServer();
         } else {
           const port = parseInt(portInput.value, 10) || 3055;
           updateConnectionStatus(false, "Connecting...");
-          connectionStatus.className = "status info";
           connectToServer(port);
         }
       });
 
-      // Function to update progress UI
+      function refreshProgressIdleText() {
+        if (progressContainer.classList.contains("hidden")) {
+          progressMessage.textContent = t("progress.none");
+          progressStatus.textContent = t("progress.notStarted");
+        } else if (state.lastProgress) {
+          updateProgressUI(state.lastProgress);
+        }
+      }
+
       function updateProgressUI(progressData) {
-        // Show progress container if hidden
+        state.lastProgress = progressData;
         progressContainer.classList.remove("hidden");
 
-        // Update progress bar
         const progress = progressData.progress || 0;
         progressBar.style.width = `${progress}%`;
         progressPercentage.textContent = `${progress}%`;
 
-        // Update message
         progressMessage.textContent =
-          progressData.message || "Operation in progress";
+          progressData.message || t("progress.inProgress");
 
-        // Update status text based on operation state
         if (progressData.status === "started") {
-          progressStatus.textContent = "Started";
+          progressStatus.textContent = t("progress.started");
           progressStatus.className = "";
         } else if (progressData.status === "in_progress") {
-          progressStatus.textContent = "In Progress";
+          progressStatus.textContent = t("progress.inProgressStatus");
           progressStatus.className = "";
         } else if (progressData.status === "completed") {
-          progressStatus.textContent = "Completed";
+          progressStatus.textContent = t("progress.completed");
           progressStatus.className = "operation-complete";
 
-          // Hide progress container after 5 seconds
           setTimeout(() => {
             progressContainer.classList.add("hidden");
+            state.lastProgress = null;
+            refreshProgressIdleText();
           }, 5000);
         } else if (progressData.status === "error") {
-          progressStatus.textContent = "Error";
+          progressStatus.textContent = t("progress.error");
           progressStatus.className = "operation-error";
         }
       }
 
-      // Send operation progress update to server
       function sendProgressUpdateToServer(progressData) {
         if (!state.connected || !state.socket) {
           console.error("Cannot send progress update: socket not connected");
@@ -858,17 +1439,15 @@
         );
       }
 
-      // Reset progress UI
       function resetProgressUI() {
         progressContainer.classList.add("hidden");
         progressBar.style.width = "0%";
-        progressMessage.textContent = "No operation in progress";
-        progressStatus.textContent = "Not started";
+        state.lastProgress = null;
+        refreshProgressIdleText();
         progressStatus.className = "";
         progressPercentage.textContent = "0%";
       }
 
-      // Listen for messages from the plugin code
       window.onmessage = (event) => {
         const message = event.data.pluginMessage;
         if (!message) return;
@@ -886,19 +1465,15 @@
             connectButton.click();
             break;
           case "command-result":
-            // Forward the result from plugin code back to WebSocket
             sendSuccessResponse(message.id, message.result);
             trackCommandResult(message.id, true);
             break;
           case "command-error":
-            // Forward the error from plugin code back to WebSocket
             sendErrorResponse(message.id, message.error);
             trackCommandResult(message.id, false, message.error);
             break;
           case "command_progress":
-            // Update UI with progress information
             updateProgressUI(message);
-            // Forward progress update to server
             sendProgressUpdateToServer(message);
             break;
           case "analytics-client-id":
@@ -907,19 +1482,53 @@
         }
       };
 
-      // Add this to the script section, after all the other event listeners
+      function copyTextToClipboard(text, button, copiedKey) {
+        const copiedLabel = t(copiedKey);
+        const defaultLabel =
+          copiedKey === "mcp.copied"
+            ? t("mcp.copy")
+            : t("connection.copyChannel");
+
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(showCopied).catch(fallback);
+        } else {
+          fallback();
+        }
+
+        function fallback() {
+          const ta = document.createElement("textarea");
+          ta.value = text;
+          document.body.appendChild(ta);
+          ta.select();
+          try {
+            document.execCommand("copy");
+            showCopied();
+          } catch (e) {
+            console.warn("Copy failed", e);
+          }
+          document.body.removeChild(ta);
+        }
+
+        function showCopied() {
+          button.dataset.copying = "1";
+          button.textContent = copiedLabel;
+          setTimeout(() => {
+            delete button.dataset.copying;
+            button.textContent = defaultLabel;
+          }, 2000);
+        }
+      }
+
       document.getElementById("btn-copy").addEventListener("click", () => {
         const textarea = document.getElementById("mcp-json");
-        textarea.select();
-        document.execCommand("copy");
-        const button = document.getElementById("btn-copy");
-        button.textContent = "Copied!";
-        setTimeout(() => {
-          button.textContent = "Copy to Clipboard";
-        }, 2000);
+        copyTextToClipboard(textarea.value, document.getElementById("btn-copy"), "mcp.copied");
       });
 
-      // Add this function to the script section
+      btnCopyChannel.addEventListener("click", () => {
+        if (!channelInput.value) return;
+        copyTextToClipboard(channelInput.value, btnCopyChannel, "connection.channelCopied");
+      });
+
       function updateMcpConfig() {
         const mcpConfig = {
           mcpServers: {
@@ -936,6 +1545,9 @@
           2
         );
       }
+
+      setLanguage(currentLang);
+      renderConnectionStatus();
     </script>
   </body>
 </html>
