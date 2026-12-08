@@ -55,23 +55,20 @@ async function sendProgressUpdate(
 }
 
 // Show UI
-figma.showUI(__html__, { width: 350, height: 600 });
+figma.showUI(__html__, { width: 360, height: 680 });
 
-// Initialize anonymous analytics client_id (persisted via clientStorage)
+// Sync persisted Plus settings to the UI (no third-party analytics)
 (async () => {
   try {
-    let clientId = await figma.clientStorage.getAsync("analyticsClientId");
-    if (!clientId) {
-      clientId =
-        Date.now().toString(36) +
-        "-" +
-        Math.random().toString(36).slice(2, 10) +
-        Math.random().toString(36).slice(2, 10);
-      await figma.clientStorage.setAsync("analyticsClientId", clientId);
-    }
-    figma.ui.postMessage({ type: "analytics-client-id", clientId });
+    const executeCodeAllowed =
+      (await figma.clientStorage.getAsync("executeCodeAllowed")) === true;
+    figma.ui.postMessage({
+      type: "plus-settings",
+      executeCodeAllowed,
+    });
   } catch (e) {
-    console.error("analytics init failed:", e);
+    console.error("plus settings init failed:", e);
+    figma.ui.postMessage({ type: "plus-settings", executeCodeAllowed: false });
   }
 })();
 
@@ -80,6 +77,29 @@ figma.ui.onmessage = async (msg) => {
   switch (msg.type) {
     case "update-settings":
       updateSettings(msg);
+      break;
+    case "set-execute-code-allowed":
+      try {
+        await figma.clientStorage.setAsync(
+          "executeCodeAllowed",
+          msg.allowed === true
+        );
+        figma.ui.postMessage({
+          type: "plus-settings",
+          executeCodeAllowed: msg.allowed === true,
+        });
+        figma.notify(
+          msg.allowed === true
+            ? "execute_code enabled"
+            : "execute_code disabled"
+        );
+      } catch (e) {
+        figma.ui.postMessage({
+          type: "command-error",
+          id: "settings",
+          error: e.message || "Failed to save execute_code setting",
+        });
+      }
       break;
     case "notify":
       figma.notify(msg.message);
@@ -1353,11 +1373,38 @@ function serializeResult(value, depth = 0, seen = new WeakSet()) {
   return out;
 }
 
+async function isExecuteCodeAllowed() {
+  try {
+    const allowed = await figma.clientStorage.getAsync("executeCodeAllowed");
+    return allowed === true;
+  } catch (e) {
+    return false;
+  }
+}
+
 async function executeCode(params) {
   const { code } = params || {};
 
   if (typeof code !== "string" || code.trim() === "") {
     throw new Error("Missing code parameter");
+  }
+
+  const allowed = await isExecuteCodeAllowed();
+  if (!allowed) {
+    throw new Error(
+      "execute_code is disabled in Talk to Figma Plus. Open the plugin Connection tab and enable Allow execute_code."
+    );
+  }
+
+  // Notify UI so it can append to the snippet log (best-effort)
+  try {
+    figma.ui.postMessage({
+      type: "execute-code-log",
+      code: code.length > 4000 ? code.slice(0, 4000) + "\n/* truncated */" : code,
+      at: Date.now(),
+    });
+  } catch (e) {
+    // ignore UI notify failures
   }
 
   const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;

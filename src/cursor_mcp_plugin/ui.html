@@ -437,6 +437,76 @@
         margin-top: var(--space-lg);
         line-height: 1.4;
       }
+
+      .checkbox-row {
+        display: flex;
+        align-items: flex-start;
+        gap: var(--space-sm);
+        cursor: pointer;
+        font-size: 11px;
+        font-weight: 500;
+        color: var(--text-primary);
+        margin-bottom: var(--space-xs);
+      }
+
+      .checkbox-row input[type="checkbox"] {
+        width: auto;
+        margin: 2px 0 0;
+        flex-shrink: 0;
+        accent-color: var(--accent);
+        cursor: pointer;
+      }
+
+      .snippet-log-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-sm);
+        margin-bottom: var(--space-sm);
+      }
+
+      .snippet-log-header .section-title {
+        margin: 0;
+      }
+
+      .snippet-list {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg);
+        background: var(--bg-surface);
+        max-height: 160px;
+        overflow-y: auto;
+      }
+
+      .snippet-list li {
+        padding: var(--space-sm) var(--space-md);
+        font-family: var(--font-mono);
+        font-size: 10px;
+        color: var(--text-secondary);
+        border-bottom: 1px solid var(--border);
+        word-break: break-word;
+      }
+
+      .snippet-list li:last-child {
+        border-bottom: none;
+      }
+
+      .snippet-list .snippet-time {
+        display: block;
+        font-family: var(--font);
+        font-size: 9px;
+        color: var(--text-tertiary);
+        margin-bottom: 2px;
+      }
+
+      .snippet-list .snippet-empty {
+        font-family: var(--font);
+        font-size: 11px;
+        color: var(--text-tertiary);
+        text-align: center;
+      }
     </style>
   </head>
 
@@ -498,6 +568,33 @@
           </div>
         </div>
 
+        <div id="execute-safety" class="section">
+          <label class="checkbox-row" for="execute-code-allowed">
+            <input type="checkbox" id="execute-code-allowed" />
+            <span data-i18n="connection.allowExecute">Allow execute_code</span>
+          </label>
+          <p class="prose" style="margin-bottom: 0" data-i18n="connection.executeHint">
+            When off, the agent cannot run arbitrary Plugin API JavaScript. Off by default.
+          </p>
+        </div>
+
+        <div id="snippet-log-panel" class="section">
+          <div class="snippet-log-header">
+            <h2 class="section-title" data-i18n="connection.snippetLog">Recent execute_code</h2>
+            <button
+              id="btn-clear-snippet-log"
+              type="button"
+              class="secondary compact"
+              data-i18n="connection.clearLog"
+            >
+              Clear log
+            </button>
+          </div>
+          <ul id="snippet-log-list" class="snippet-list">
+            <li class="snippet-empty" data-i18n="connection.snippetLogEmpty">No snippets yet</li>
+          </ul>
+        </div>
+
         <div id="connection-status" class="status disconnected" data-i18n="status.disconnected">
           Not connected to the MCP relay
         </div>
@@ -536,12 +633,12 @@
           </p>
 
           <div class="hint-box">
-            <strong data-i18n="guide.relayBun">Bun (from this repo)</strong>
-            <code class="cmd">bun socket</code>
+            <strong data-i18n="guide.relayBun">From this repo</strong>
+            <code class="cmd">npm run socket</code>
             <strong style="display: block; margin-top: var(--space-md)" data-i18n="guide.relayBunx"
               >Published socket package</strong
             >
-            <code class="cmd">bunx cursor-talk-to-figma-socket</code>
+            <code class="cmd">npx talk-to-figma-plus-socket</code>
             <strong style="display: block; margin-top: var(--space-md)" data-i18n="guide.relayNode"
               >Node.js 18+ (no Bun)</strong
             >
@@ -584,7 +681,7 @@
           </p>
           <p class="prose">
             <span data-i18n="about.license">Licensed under MIT (same as upstream).</span>
-            <span data-i18n="about.versionLabel">Version</span>: <span id="about-version">0.3.6</span>
+            <span data-i18n="about.versionLabel">Version</span>: <span id="about-version">0.4.0</span>
           </p>
 
           <h2 class="section-title" data-i18n="about.upgradesTitle">Fork upgrades</h2>
@@ -596,7 +693,7 @@
           </ul>
 
           <p class="fine-print" data-i18n="about.analytics">
-            Anonymous usage analytics (opens, command names, success/error) may be sent to help improve the plugin. No file content or personal data is collected.
+            Talk to Figma Plus ships with telemetry off. No third-party analytics or usage tracking is enabled.
           </p>
         </div>
       </div>
@@ -618,6 +715,12 @@
           "connection.channelLabel": "Channel (auto-joined)",
           "connection.copyChannel": "Copy",
           "connection.channelCopied": "Copied",
+          "connection.allowExecute": "Allow execute_code",
+          "connection.executeHint":
+            "When off, the agent cannot run arbitrary Plugin API JavaScript. Off by default.",
+          "connection.snippetLog": "Recent execute_code",
+          "connection.snippetLogEmpty": "No snippets yet",
+          "connection.clearLog": "Clear log",
           "status.disconnected": "Not connected to the MCP relay",
           "status.connected": "Connected to the MCP relay",
           "status.connecting": "Connecting…",
@@ -644,7 +747,7 @@
           "guide.quickStart": "Quick start",
           "guide.intro":
             "Run the local WebSocket relay, start the MCP server in your IDE, then connect from this panel.",
-          "guide.relayBun": "Bun (from this repo)",
+          "guide.relayBun": "From this repo (npm)",
           "guide.relayBunx": "Published socket package",
           "guide.relayNode": "Node.js 18+ (no Bun)",
           "guide.relayNote":
@@ -672,7 +775,9 @@
           "about.upgrade3": "socket-node.js relay for environments without Bun",
           "about.upgrade4": "Improved MCP tooling and documentation in this repo",
           "about.analytics":
-            "Anonymous usage analytics (opens, command names, success/error) may be sent to help improve the plugin. No file content or personal data is collected.",
+            "Talk to Figma Plus ships with telemetry off. No third-party analytics or usage tracking is enabled.",
+          "about.telemetryOff":
+            "Talk to Figma Plus ships with telemetry off. No third-party analytics or usage tracking is enabled.",
         },
         ru: {
           "app.title": "Talk to Figma Plus",
@@ -686,6 +791,12 @@
           "connection.channelLabel": "Канал (подключение автоматически)",
           "connection.copyChannel": "Копировать",
           "connection.channelCopied": "Скопировано",
+          "connection.allowExecute": "Разрешить execute_code",
+          "connection.executeHint":
+            "Если выключено, агент не может выполнять произвольный JavaScript Plugin API. По умолчанию выключено.",
+          "connection.snippetLog": "Последние execute_code",
+          "connection.snippetLogEmpty": "Пока нет фрагментов",
+          "connection.clearLog": "Очистить журнал",
           "status.disconnected": "Нет подключения к MCP-реле",
           "status.connected": "Подключено к MCP-реле",
           "status.connecting": "Подключение…",
@@ -712,7 +823,7 @@
           "guide.quickStart": "Быстрый старт",
           "guide.intro":
             "Запустите локальное WebSocket-реле, поднимите MCP-сервер в IDE и подключитесь из этой панели.",
-          "guide.relayBun": "Bun (из этого репозитория)",
+          "guide.relayBun": "Из этого репозитория (npm)",
           "guide.relayBunx": "Опубликованный socket-пакет",
           "guide.relayNode": "Node.js 18+ (без Bun)",
           "guide.relayNote":
@@ -740,7 +851,9 @@
           "about.upgrade3": "socket-node.js для окружений без Bun",
           "about.upgrade4": "Расширенные MCP-инструменты и документация в репозитории",
           "about.analytics":
-            "Анонимная аналитика (открытия, имена команд, успех/ошибка) может отправляться для улучшения плагина. Содержимое файлов и персональные данные не собираются.",
+            "Talk to Figma Plus поставляется с выключенной телеметрией. Сторонняя аналитика и отслеживание использования не включены.",
+          "about.telemetryOff":
+            "Talk to Figma Plus поставляется с выключенной телеметрией. Сторонняя аналитика и отслеживание использования не включены.",
         },
         zh: {
           "app.title": "Talk to Figma Plus",
@@ -754,6 +867,12 @@
           "connection.channelLabel": "频道（自动加入）",
           "connection.copyChannel": "复制",
           "connection.channelCopied": "已复制",
+          "connection.allowExecute": "允许 execute_code",
+          "connection.executeHint":
+            "关闭时，代理无法运行任意 Plugin API JavaScript。默认关闭。",
+          "connection.snippetLog": "最近的 execute_code",
+          "connection.snippetLogEmpty": "暂无代码片段",
+          "connection.clearLog": "清除日志",
           "status.disconnected": "未连接 MCP 中继",
           "status.connected": "已连接 MCP 中继",
           "status.connecting": "正在连接…",
@@ -779,7 +898,7 @@
           "guide.quickStart": "快速开始",
           "guide.intro":
             "在本地运行 WebSocket 中继，在 IDE 中启动 MCP 服务器，然后在此面板连接。",
-          "guide.relayBun": "Bun（本仓库）",
+          "guide.relayBun": "本仓库（npm）",
           "guide.relayBunx": "已发布的 socket 包",
           "guide.relayNode": "Node.js 18+（无需 Bun）",
           "guide.relayNote":
@@ -803,7 +922,9 @@
           "about.upgrade3": "无 Bun 环境可使用 socket-node.js 中继",
           "about.upgrade4": "本仓库改进的 MCP 工具与文档",
           "about.analytics":
-            "可能发送匿名使用分析（打开次数、命令名、成功/失败）以改进插件。不收集文件内容或个人数据。",
+            "Talk to Figma Plus 默认关闭遥测，不启用第三方分析或使用跟踪。",
+          "about.telemetryOff":
+            "Talk to Figma Plus 默认关闭遥测，不启用第三方分析或使用跟踪。",
         },
       };
 
@@ -852,6 +973,7 @@
         applyStaticI18n();
         renderConnectionStatus();
         refreshProgressIdleText();
+        renderSnippetLog();
       }
 
       document.querySelectorAll(".lang-btn").forEach((btn) => {
@@ -881,75 +1003,14 @@
         lastProgress: null,
       };
 
-      // --- Anonymous analytics (GA4 Measurement Protocol) ---
-      const analytics = (() => {
-        const MEASUREMENT_ID = "G-9YH0ER9BXC";
-        const API_SECRET = "Xqiy0AtbQt-Xbx4bdoc8Kw";
-        const DEBUG = window.__ANALYTICS_DEBUG__ === true;
-        const HOST = "https://www.google-analytics.com";
-        const PATH = DEBUG ? "/debug/mp/collect" : "/mp/collect";
-        const ENDPOINT =
-          HOST +
-          PATH +
-          "?measurement_id=" +
-          MEASUREMENT_ID +
-          "&api_secret=" +
-          API_SECRET;
-        const sessionId = Date.now().toString();
-        const sessionStart = Date.now();
-        let clientId = null;
-        const queue = [];
+      const analytics = {
+        track() {},
+        setClientId() {},
+      };
 
-        function send(name, params) {
-          const eventParams = Object.assign(
-            {
-              session_id: sessionId,
-              engagement_time_msec: Math.max(100, Date.now() - sessionStart),
-            },
-            params || {}
-          );
-          if (DEBUG) eventParams.debug_mode = 1;
-          const body = {
-            client_id: clientId,
-            events: [{ name, params: eventParams }],
-          };
-          try {
-            const req = fetch(ENDPOINT, {
-              method: "POST",
-              body: JSON.stringify(body),
-              keepalive: true,
-            });
-            if (DEBUG) {
-              req
-                .then((r) => r.json())
-                .then((j) => console.log("[analytics debug]", name, j))
-                .catch((e) => console.warn("[analytics debug] error", e));
-            } else {
-              req.catch(() => {});
-            }
-          } catch (e) {
-            // analytics must never break the plugin
-          }
-        }
-
-        return {
-          track(event, params) {
-            if (!clientId) {
-              queue.push([event, params]);
-              return;
-            }
-            send(event, params);
-          },
-          setClientId(id) {
-            clientId = id;
-            while (queue.length) {
-              const [e, p] = queue.shift();
-              send(e, p);
-            }
-          },
-        };
-      })();
-      analytics.track("plugin_open");
+      const EXECUTE_CODE_STORAGE_KEY = "talk-to-figma-plus-execute-code";
+      const SNIPPET_LOG_MAX = 8;
+      const snippetLogEntries = [];
 
       const portInput = document.getElementById("port");
       const connectButton = document.getElementById("btn-connect");
@@ -966,6 +1027,90 @@
       const progressMessage = document.getElementById("progress-message");
       const progressStatus = document.getElementById("progress-status");
       const progressPercentage = document.getElementById("progress-percentage");
+
+      const executeCodeCheckbox = document.getElementById("execute-code-allowed");
+      const snippetLogList = document.getElementById("snippet-log-list");
+      const btnClearSnippetLog = document.getElementById("btn-clear-snippet-log");
+
+      function setExecuteCodeAllowedUi(allowed) {
+        executeCodeCheckbox.checked = !!allowed;
+        localStorage.setItem(EXECUTE_CODE_STORAGE_KEY, allowed ? "1" : "0");
+      }
+
+      function truncateSnippetPreview(code, maxLen) {
+        const limit = maxLen || 120;
+        const oneLine = String(code).replace(/\s+/g, " ").trim();
+        if (oneLine.length <= limit) return oneLine;
+        return oneLine.slice(0, limit) + "…";
+      }
+
+      function formatSnippetTime(at) {
+        try {
+          return new Date(at).toLocaleString(
+            currentLang === "zh" ? "zh-CN" : currentLang === "ru" ? "ru-RU" : undefined
+          );
+        } catch (_e) {
+          return String(at);
+        }
+      }
+
+      function renderSnippetLog() {
+        snippetLogList.innerHTML = "";
+        if (!snippetLogEntries.length) {
+          const empty = document.createElement("li");
+          empty.className = "snippet-empty";
+          empty.setAttribute("data-i18n", "connection.snippetLogEmpty");
+          empty.textContent = t("connection.snippetLogEmpty");
+          snippetLogList.appendChild(empty);
+          return;
+        }
+        snippetLogEntries.forEach((entry) => {
+          const li = document.createElement("li");
+          const timeEl = document.createElement("span");
+          timeEl.className = "snippet-time";
+          timeEl.textContent = formatSnippetTime(entry.at);
+          const preview = document.createElement("span");
+          preview.textContent = truncateSnippetPreview(entry.code);
+          li.appendChild(timeEl);
+          li.appendChild(preview);
+          snippetLogList.appendChild(li);
+        });
+      }
+
+      function appendSnippetLogEntry(entry) {
+        snippetLogEntries.unshift({
+          at: entry.at != null ? entry.at : Date.now(),
+          code: entry.code != null ? String(entry.code) : "",
+        });
+        while (snippetLogEntries.length > SNIPPET_LOG_MAX) {
+          snippetLogEntries.pop();
+        }
+        renderSnippetLog();
+      }
+
+      const storedExecuteAllowed = localStorage.getItem(EXECUTE_CODE_STORAGE_KEY);
+      if (storedExecuteAllowed !== null) {
+        executeCodeCheckbox.checked = storedExecuteAllowed === "1";
+      }
+
+      executeCodeCheckbox.addEventListener("change", () => {
+        const allowed = executeCodeCheckbox.checked;
+        localStorage.setItem(EXECUTE_CODE_STORAGE_KEY, allowed ? "1" : "0");
+        parent.postMessage(
+          {
+            pluginMessage: {
+              type: "set-execute-code-allowed",
+              allowed,
+            },
+          },
+          "*"
+        );
+      });
+
+      btnClearSnippetLog.addEventListener("click", () => {
+        snippetLogEntries.length = 0;
+        renderSnippetLog();
+      });
 
       function refreshConnectButton() {
         connectButton.textContent = state.connected
@@ -1021,7 +1166,7 @@
             t("status.disconnected") +
             "<br><br>" +
             t("status.relayHint") +
-            "<br><code>bunx cursor-talk-to-figma-socket</code>";
+            "<br><code>npx talk-to-figma-plus-socket</code>";
         }
 
         connectionStatus.innerHTML = statusMessage;
@@ -1476,8 +1621,16 @@
             updateProgressUI(message);
             sendProgressUpdateToServer(message);
             break;
-          case "analytics-client-id":
-            analytics.setClientId(message.clientId);
+          case "plus-settings":
+            if (typeof message.executeCodeAllowed === "boolean") {
+              setExecuteCodeAllowedUi(message.executeCodeAllowed);
+            }
+            break;
+          case "execute-code-log":
+            appendSnippetLogEntry({
+              at: message.at,
+              code: message.code,
+            });
             break;
         }
       };
@@ -1532,9 +1685,9 @@
       function updateMcpConfig() {
         const mcpConfig = {
           mcpServers: {
-            TalkToFigma: {
-              command: "bunx",
-              args: ["cursor-talk-to-figma-mcp@latest"],
+            TalkToFigmaPlus: {
+              command: "npx",
+              args: ["-y", "talk-to-figma-plus"],
             },
           },
         };
@@ -1546,6 +1699,7 @@
         );
       }
 
+      renderSnippetLog();
       setLanguage(currentLang);
       renderConnectionStatus();
     </script>

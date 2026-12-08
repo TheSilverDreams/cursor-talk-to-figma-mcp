@@ -9,7 +9,10 @@ This document describes how this repository differs from [grab/cursor-talk-to-fi
 | MCP tools | Upstream dedicated tools | Same set **plus** `execute_code`, `set_node_props` (46 `server.tool` total in this branch) |
 | WebSocket relay | `src/socket.ts` (Bun) | Same **plus** `src/socket-node.js` (Node 18+, `ws`) |
 | Figma plugin | `src/cursor_mcp_plugin/code.js` | Extended handlers for the two new commands |
-| npm publish | `cursor-talk-to-figma-mcp` on npm | **`private: true`** in this repo; use a local build |
+| npm publish | `cursor-talk-to-figma-mcp` on npm | Published as **`talk-to-figma-plus`** (separate package name) |
+| Figma plugin id | Community `1485687494525374295` | Plus development id `1765214000000000001` (publish as a new Community plugin) |
+| Telemetry | Upstream GA4 in plugin UI | Removed / off in Plus |
+| `execute_code` gate | n/a | Denied until **Allow execute_code** is enabled in the plugin UI |
 | Docs | Root README | + `docs/en`, `docs/ru`, `docs/zh`, `CONTRIBUTING.md` |
 
 Version in `package.json` may track upstream semver for reference; do not assume npm `@latest` includes fork features.

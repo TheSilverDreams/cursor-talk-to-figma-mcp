@@ -1,14 +1,11 @@
-# Smithery configuration file: https://smithery.ai/docs/config#smitheryyaml
-
+# Smithery configuration for Talk to Figma Plus
 startCommand:
   type: stdio
   configSchema:
-    # JSON Schema defining the configuration options for the MCP.
-    {}
-  commandFunction:
-    # A JS function that produces the CLI command based on the given config to start the MCP on stdio.
-    |-
+    type: object
+    properties: {}
+  commandFunction: |-
     (config) => ({
-      command: 'bunx',
-      args: ['cursor-talk-to-figma-mcp']
+      command: 'npx',
+      args: ['-y', 'talk-to-figma-plus']
     })

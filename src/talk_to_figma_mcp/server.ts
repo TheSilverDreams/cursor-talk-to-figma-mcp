@@ -76,8 +76,8 @@ let currentChannel: string | null = null;
 
 // Create MCP server
 const server = new McpServer({
-  name: "TalkToFigmaMCP",
-  version: "1.0.0",
+  name: "TalkToFigmaPlus",
+  version: "0.4.0",
 });
 
 // Add command line argument parsing
@@ -3016,14 +3016,25 @@ function sendCommandToFigma(
     // If not connected, try to connect first
     if (!ws || ws.readyState !== WebSocket.OPEN) {
       connectToFigma();
-      reject(new Error("Not connected to Figma. Attempting to connect..."));
+      reject(
+        new Error(
+          "Talk to Figma Plus: WebSocket relay is down or unreachable. " +
+            "Start it with `npx talk-to-figma-plus-socket` or `npm run socket` " +
+            `(default ws://127.0.0.1:3055), then reopen the Figma plugin and Connect.`
+        )
+      );
       return;
     }
 
     // Check if we need a channel for this command
     const requiresChannel = command !== "join";
     if (requiresChannel && !currentChannel) {
-      reject(new Error("Must join a channel before sending commands"));
+      reject(
+        new Error(
+          "Talk to Figma Plus: no channel joined. In the plugin UI copy the channel name, " +
+            "then call join_channel with that exact name before other tools."
+        )
+      );
       return;
     }
 
@@ -3049,7 +3060,13 @@ function sendCommandToFigma(
       if (pendingRequests.has(id)) {
         pendingRequests.delete(id);
         logger.error(`Request ${id} to Figma timed out after ${timeoutMs / 1000} seconds`);
-        reject(new Error('Request to Figma timed out'));
+        reject(
+          new Error(
+            `Talk to Figma Plus: command "${command}" timed out after ${timeoutMs / 1000}s. ` +
+              "Check the plugin is Connected on the same channel, the Figma file is focused, " +
+              "and Progress is not stuck. Wrong channel or a frozen plugin are the usual causes."
+          )
+        );
       }
     }, timeoutMs);
 

@@ -45,8 +45,8 @@ var ws = null;
 var pendingRequests = /* @__PURE__ */ new Map();
 var currentChannel = null;
 var server = new import_mcp.McpServer({
-  name: "TalkToFigmaMCP",
-  version: "1.0.0"
+  name: "TalkToFigmaPlus",
+  version: "0.4.0"
 });
 var args = process.argv.slice(2);
 var serverArg = args.find((arg) => arg.startsWith("--server="));
@@ -2317,12 +2317,20 @@ function sendCommandToFigma(command, params = {}, timeoutMs = 3e4) {
   return new Promise((resolve, reject) => {
     if (!ws || ws.readyState !== import_ws.default.OPEN) {
       connectToFigma();
-      reject(new Error("Not connected to Figma. Attempting to connect..."));
+      reject(
+        new Error(
+          `Talk to Figma Plus: WebSocket relay is down or unreachable. Start it with \`npx talk-to-figma-plus-socket\` or \`npm run socket\` (default ws://127.0.0.1:3055), then reopen the Figma plugin and Connect.`
+        )
+      );
       return;
     }
     const requiresChannel = command !== "join";
     if (requiresChannel && !currentChannel) {
-      reject(new Error("Must join a channel before sending commands"));
+      reject(
+        new Error(
+          "Talk to Figma Plus: no channel joined. In the plugin UI copy the channel name, then call join_channel with that exact name before other tools."
+        )
+      );
       return;
     }
     const id = (0, import_uuid.v4)();
@@ -2344,7 +2352,11 @@ function sendCommandToFigma(command, params = {}, timeoutMs = 3e4) {
       if (pendingRequests.has(id)) {
         pendingRequests.delete(id);
         logger.error(`Request ${id} to Figma timed out after ${timeoutMs / 1e3} seconds`);
-        reject(new Error("Request to Figma timed out"));
+        reject(
+          new Error(
+            `Talk to Figma Plus: command "${command}" timed out after ${timeoutMs / 1e3}s. Check the plugin is Connected on the same channel, the Figma file is focused, and Progress is not stuck. Wrong channel or a frozen plugin are the usual causes.`
+          )
+        );
       }
     }, timeoutMs);
     pendingRequests.set(id, {

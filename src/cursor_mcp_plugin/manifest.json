@@ -1,6 +1,6 @@
 {
   "name": "Talk to Figma Plus (MCP)",
-  "id": "1485687494525374295",
+  "id": "1765214000000000001",
   "api": "1.0.0",
   "main": "code.js",
   "ui": "ui.html",
@@ -11,14 +11,14 @@
   "permissions": [],
   "networkAccess": {
     "allowedDomains": [
-      "ws://localhost:3055",
-      "https://www.google-analytics.com"
+      "ws://localhost:3055"
     ],
-    "reasoning": "Connects to a local Cursor MCP relay; sends anonymous usage events to Google Analytics.",
+    "reasoning": "Connects to a local Talk to Figma Plus WebSocket relay on localhost.",
     "devAllowedDomains": [
       "http://localhost:3055",
       "ws://localhost:3055",
-      "https://www.google-analytics.com"
+      "http://127.0.0.1:3055",
+      "ws://127.0.0.1:3055"
     ]
   },
   "documentAccess": "dynamic-page"

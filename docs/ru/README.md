@@ -1,13 +1,12 @@
-# Talk to Figma MCP (форк TheSilverDreams)
+# Talk to Figma Plus (RU)
 
-MCP-сервер связывает Cursor или Claude Code с открытым файлом в Figma: агент вызывает инструменты, сервер шлёт команды по WebSocket в плагин, плагин выполняет их через Plugin API.
+Локальный MCP-мост: Cursor или Claude Code правят **открытый** файл Figma через relay на `127.0.0.1` и плагин. Облачный write seat Figma не нужен.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](../../LICENSE)
 
-**Это не опубликованный форк.** Имя пакета `cursor-talk-to-figma-mcp` совпадает с upstream для совместимости, но в [package.json](../../package.json) стоит `"private": true` — ставьте сервер из локального клона.
-
-Исходный проект: [grab/cursor-talk-to-figma-mcp](https://github.com/grab/cursor-talk-to-figma-mcp) (sonnylazuardi, Grab).  
-Репозиторий форка: [TheSilverDreams/cursor-talk-to-figma-mcp](https://github.com/TheSilverDreams/cursor-talk-to-figma-mcp).
+npm-пакет: **`talk-to-figma-plus`**.  
+Upstream: [grab/cursor-talk-to-figma-mcp](https://github.com/grab/cursor-talk-to-figma-mcp).  
+Репозиторий: [TheSilverDreams/cursor-talk-to-figma-mcp](https://github.com/TheSilverDreams/cursor-talk-to-figma-mcp).
 
 ## Что добавлено в форке
 
@@ -37,26 +36,16 @@ MCP-сервер связывает Cursor или Claude Code с открыты�
 ### Установка
 
 ```bash
-git clone https://github.com/TheSilverDreams/cursor-talk-to-figma-mcp.git
-cd cursor-talk-to-figma-mcp
-bun install          # или npm install
-bun run build        # tsup → dist/
+npm install -g talk-to-figma-plus
+# или из клона:
+npm install && npm run build && npm run setup
 ```
 
-Скрипт `bun setup` пишет конфиг под **npm-пакет upstream** (`bunx cursor-talk-to-figma-mcp@latest`). Для форка замените путь на локальный `dist/server.js` (ниже).
-
-### Relay
-
-Bun:
+### Relay (по умолчанию Node)
 
 ```bash
-bun socket
-```
-
-Node (удобно на Windows без Bun):
-
-```bash
-npm run socket:node
+npx talk-to-figma-plus-socket
+# или: npm run socket
 ```
 
 Переменные: `HOST` (по умолчанию `127.0.0.1`), `PORT` (по умолчанию `3055`). Статус: `GET http://127.0.0.1:3055/status`.

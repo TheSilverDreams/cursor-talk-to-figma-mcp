@@ -6,4 +6,4 @@
 | Русский | [README.md](ru/README.md) | [TOOLS.md](ru/TOOLS.md) | [EN FORK_NOTES](en/FORK_NOTES.md) |
 | 中文 | [README.md](zh/README.md) | [TOOLS.md](zh/TOOLS.md) | [EN FORK_NOTES](en/FORK_NOTES.md) |
 
-Contribute: [CONTRIBUTING.md](../CONTRIBUTING.md)
+Also: [COMMUNITY.md](COMMUNITY.md) (Figma listing copy) · [PUBLISH.md](PUBLISH.md) (npm + Community checklist) · [CONTRIBUTING.md](../CONTRIBUTING.md)

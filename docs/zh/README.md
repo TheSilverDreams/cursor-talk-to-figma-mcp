@@ -1,13 +1,12 @@
-# Talk to Figma MCP（TheSilverDreams 分支）
+# Talk to Figma Plus（中文）
 
-通过 MCP 让 Cursor / Claude Code 读写当前打开的 Figma 文件：MCP 服务器经 WebSocket 中转与 Figma 插件通信。
+本地优先的 MCP 桥：Cursor / Claude Code 通过本机 WebSocket 中继与 Figma 插件读写**当前打开**的文件，无需云端 write seat。
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](../../LICENSE)
 
-**未发布到 npm 的分支。** 包名仍为 `cursor-talk-to-figma-mcp`，但本仓库 [package.json](../../package.json) 含 `"private": true`，请本地构建后使用。
-
+npm 包名：`talk-to-figma-plus`  
 上游：[grab/cursor-talk-to-figma-mcp](https://github.com/grab/cursor-talk-to-figma-mcp)  
-本分支：[TheSilverDreams/cursor-talk-to-figma-mcp](https://github.com/TheSilverDreams/cursor-talk-to-figma-mcp)
+仓库：[TheSilverDreams/cursor-talk-to-figma-mcp](https://github.com/TheSilverDreams/cursor-talk-to-figma-mcp)
 
 ## 本分支新增
 
@@ -20,17 +19,16 @@
 ## 快速开始
 
 ```bash
-git clone https://github.com/TheSilverDreams/cursor-talk-to-figma-mcp.git
-cd cursor-talk-to-figma-mcp
-npm install          # 或 bun install
-npm run build        # 生成 dist/
+npm install -g talk-to-figma-plus
+# 或克隆后：
+npm install && npm run build && npm run setup
 ```
 
-### 启动中继
+### 启动中继（默认 Node）
 
 ```bash
-npm run socket:node    # Node
-# 或 bun socket         # Bun
+npx talk-to-figma-plus-socket
+# 或：npm run socket
 ```
 
 ### Figma 插件
