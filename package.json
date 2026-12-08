@@ -1,7 +1,7 @@
 {
   "name": "talk-to-figma-plus",
   "description": "Talk to Figma Plus — local-first MCP bridge for Cursor/Claude with execute_code, set_node_props, and a Node.js WebSocket relay (fork of grab/cursor-talk-to-figma-mcp)",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/TheSilverDreams/cursor-talk-to-figma-mcp.git"

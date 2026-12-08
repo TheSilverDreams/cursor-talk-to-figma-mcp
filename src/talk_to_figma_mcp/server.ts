@@ -77,7 +77,7 @@ let currentChannel: string | null = null;
 // Create MCP server
 const server = new McpServer({
   name: "TalkToFigmaPlus",
-  version: "0.4.0",
+  version: "0.4.1",
 });
 
 // Add command line argument parsing
