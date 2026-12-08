@@ -1,0 +1,58 @@
+platform,bait_title,body,links,cta,notes
+Telegram Pulse / байт,Cursor правит Figma без Bun и без облачного seat,"Собрал форк Talk to Figma Plus.
+
+Официальный Figma MCP пишет через облако и seat. Upstream TalkToFigma часто упирается в Bun.
+
+У меня на Windows:
+npx talk-to-figma-plus-socket
+npx talk-to-figma-plus
+
+Плагин линкуешь из репы, Connect, join_channel, агент уже трогает открытый файл.
+
+Плюс execute_code выключен по умолчанию, включаешь галкой в плагине когда надо.","https://www.npmjs.com/package/talk-to-figma-plus
+https://github.com/TheSilverDreams/cursor-talk-to-figma-mcp","ставь если юзаешь Cursor+Figma",байтовый пост под ленту / Пульс
+Telegram короткий,Figma из Cursor на Node за 2 команды,"Если бесит Bun на Windows, вот готовый мост:
+
+npm i -g talk-to-figma-plus
+talk-to-figma-plus-socket
+
+Дальше плагин в Figma Development и join_channel.
+
+Репа: github.com/TheSilverDreams/cursor-talk-to-figma-mcp","https://www.npmjs.com/package/talk-to-figma-plus","сохрани на потом",короткий байт
+X / Twitter EN,Cursor editing Figma without Bun or a cloud write seat,"Shipped Talk to Figma Plus (MIT fork of TalkToFigma).
+
+Local MCP bridge for Cursor/Claude:
+- Node relay (no Bun)
+- execute_code behind a plugin toggle
+- set_node_props
+
+npx talk-to-figma-plus-socket
+npx talk-to-figma-plus
+
+npm: talk-to-figma-plus","https://www.npmjs.com/package/talk-to-figma-plus
+https://github.com/TheSilverDreams/cursor-talk-to-figma-mcp","star if useful",EN
+Reddit r/cursor,Local Figma write from Cursor without Official MCP seat,"Built a Plus fork of TalkToFigma for Windows-first setups.
+
+Official Figma MCP needs cloud/seat. Upstream often wants Bun.
+
+Plus:
+- npx talk-to-figma-plus-socket
+- npx talk-to-figma-plus
+- execute_code off until you enable it in the plugin
+
+Repo + npm in comments.","https://www.npmjs.com/package/talk-to-figma-plus
+https://github.com/TheSilverDreams/cursor-talk-to-figma-mcp","feedback welcome",self-post
+Upstream issue comment,Windows / no Bun path,"If anyone hits Bun install pain on Windows, I published a Plus fork with a Node relay and gated execute_code:
+
+npm: talk-to-figma-plus
+repo: TheSilverDreams/cursor-talk-to-figma-mcp
+
+Happy to upstream bits that fit.","https://www.npmjs.com/package/talk-to-figma-plus","helpful not spam",paste into relevant Bun/Windows issue
+VK / свой канал,Cursor лезет в Figma без танцев с Bun,"Скачал себе боль с Bun на винде и оформил нормальный форк.
+
+Talk to Figma Plus:
+две команды через npx
+локальный bridge
+галка на execute_code
+
+Ссылки в комменте.","https://www.npmjs.com/package/talk-to-figma-plus","лайк если юзаешь Figma+Cursor",RU

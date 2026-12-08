@@ -1,0 +1,45 @@
+БАЙТ ПОД ПУЛЬС / ЛЕНТУ (вставь в Excel целиком в одну ячейку или разнеси title/body)
+
+---
+ВАРИАНТ 1 (основной)
+
+Cursor правит Figma без Bun и без облачного seat
+
+Собрал форк Talk to Figma Plus.
+
+Официальный Figma MCP пишет через облако и seat. Upstream TalkToFigma часто упирается в Bun.
+
+У меня на Windows:
+npx talk-to-figma-plus-socket
+npx talk-to-figma-plus
+
+Плагин линкуешь из репы, Connect, join_channel, агент уже трогает открытый файл.
+
+Плюс execute_code выключен по умолчанию, включаешь галкой в плагине когда надо.
+
+npm
+https://www.npmjs.com/package/talk-to-figma-plus
+
+github
+https://github.com/TheSilverDreams/cursor-talk-to-figma-mcp
+
+---
+ВАРИАНТ 2 (короче)
+
+Figma из Cursor на Node за 2 команды
+
+Если бесит Bun на Windows, вот готовый мост:
+
+npm i -g talk-to-figma-plus
+talk-to-figma-plus-socket
+
+Дальше плагин в Figma Development и join_channel.
+
+Репа: github.com/TheSilverDreams/cursor-talk-to-figma-mcp
+
+---
+ВАРИАНТ 3 (ещё короче под сторис/заголовок)
+
+Cursor + Figma без Bun
+npx talk-to-figma-plus
+локальный write, галка на execute_code
