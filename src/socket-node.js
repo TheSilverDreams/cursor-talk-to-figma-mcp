@@ -35,7 +35,7 @@ function leaveAll(ws) {
   }
 }
 
-const server = http.createServer((req, res) => {
+function handleHttpRequest(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
@@ -52,9 +52,21 @@ const server = http.createServer((req, res) => {
   }
   res.writeHead(200, { "Content-Type": "text/plain" });
   res.end("WebSocket server running");
-});
+}
 
-const wss = new WebSocketServer({ server });
+const server = http.createServer(handleHttpRequest);
+
+const wss = new WebSocketServer({ noServer: true });
+
+function attachUpgrade(httpServer) {
+  httpServer.on("upgrade", (request, socket, head) => {
+    wss.handleUpgrade(request, socket, head, (ws) => {
+      wss.emit("connection", ws, request);
+    });
+  });
+}
+
+attachUpgrade(server);
 
 wss.on("connection", (ws) => {
   console.log("New client connected");
@@ -145,3 +157,14 @@ server.on("error", (error) => {
 server.listen(PORT, HOST, () => {
   console.log(`WebSocket server running on ws://${HOST}:${PORT}`);
 });
+
+if (!process.env.HOST && HOST === "127.0.0.1") {
+  const serverV6 = http.createServer(handleHttpRequest);
+  attachUpgrade(serverV6);
+  serverV6.on("error", () => {
+    // Ignore if IPv6 loopback is unavailable on this host
+  });
+  serverV6.listen({ port: PORT, host: "::1", ipv6Only: true }, () => {
+    console.log(`WebSocket server also listening on ws://[::1]:${PORT}`);
+  });
+}
