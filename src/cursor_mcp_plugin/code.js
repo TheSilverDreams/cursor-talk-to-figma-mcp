@@ -55,16 +55,23 @@ async function sendProgressUpdate(
 }
 
 // Show UI
-figma.showUI(__html__, { width: 360, height: 680 });
+figma.showUI(__html__, { width: 340, height: 360 });
+
+const UI_MIN_HEIGHT = 44;
+const UI_MAX_HEIGHT = 680;
 
 // Sync persisted Plus settings to the UI (no third-party analytics)
 (async () => {
   try {
     const executeCodeAllowed =
       (await figma.clientStorage.getAsync("executeCodeAllowed")) === true;
+    const uiLang = await figma.clientStorage.getAsync("uiLang");
+    const uiCompact = (await figma.clientStorage.getAsync("uiCompact")) === true;
     figma.ui.postMessage({
       type: "plus-settings",
       executeCodeAllowed,
+      uiLang: typeof uiLang === "string" ? uiLang : null,
+      uiCompact,
     });
   } catch (e) {
     console.error("plus settings init failed:", e);
@@ -77,6 +84,33 @@ figma.ui.onmessage = async (msg) => {
   switch (msg.type) {
     case "update-settings":
       updateSettings(msg);
+      break;
+    case "set-ui-lang":
+      try {
+        if (typeof msg.lang === "string") {
+          await figma.clientStorage.setAsync("uiLang", msg.lang);
+        }
+      } catch (e) {
+        console.warn("Failed to persist uiLang:", e);
+      }
+      break;
+    case "resize-ui": {
+      const width = Number(msg.width);
+      const height = Number(msg.height);
+      if (Number.isFinite(width) && Number.isFinite(height) && width > 0) {
+        figma.ui.resize(
+          Math.round(width),
+          Math.round(Math.min(UI_MAX_HEIGHT, Math.max(UI_MIN_HEIGHT, height)))
+        );
+      }
+      break;
+    }
+    case "set-ui-compact":
+      try {
+        await figma.clientStorage.setAsync("uiCompact", msg.compact === true);
+      } catch (e) {
+        console.warn("Failed to persist uiCompact:", e);
+      }
       break;
     case "set-execute-code-allowed":
       try {
