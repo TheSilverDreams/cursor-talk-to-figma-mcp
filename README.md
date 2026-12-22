@@ -58,7 +58,7 @@ npm run socket
 npx -y --package=talk-to-figma-plus talk-to-figma-plus-socket
 ```
 
-`GET http://127.0.0.1:3055/status` returns only the channel and connected client counts. The default port is 3055. For a custom port, set `PORT` on the relay and `FIGMA_PORT` on the MCP process, update the plugin port, allow that exact WebSocket address in the development manifest and reimport it.
+`GET http://127.0.0.1:3055/status` returns only the channel and connected client counts. The plugin connects to `ws://localhost:3055`. For a custom port, set `PORT` on the relay and `FIGMA_PORT` on the MCP process, update the plugin port, change the port in `networkAccess.allowedDomains` in the development manifest and reimport it. Keep the hostname `localhost` so Figma accepts the manifest.
 
 ### 2. Figma plugin
 

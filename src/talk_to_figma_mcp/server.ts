@@ -2476,7 +2476,8 @@ function connectToFigma() {
         (Date.now() - request.started) + "ms");
       if (failed) {
         request.reject(new Error(String(message.error)));
-      } else if (message.result?.success === false && !Array.isArray(message.result.results)) {
+      } else if (message.result?.success === false && !Array.isArray(message.result.results) &&
+        !(request.command === "create_connections" && Array.isArray(message.result.connections))) {
         request.reject(new Error(message.result.error || message.result.message || "Figma rejected the operation."));
       } else if (request.command === "join" && packet.protocol !== 2) {
         request.reject(new Error("Update the relay and plugin to Talk to Figma Plus 0.4.2 or later."));

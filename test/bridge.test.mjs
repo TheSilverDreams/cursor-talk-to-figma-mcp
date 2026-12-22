@@ -14,6 +14,13 @@ const root = process.env.PACKAGE_UNDER_TEST || ".";
 const pkg = JSON.parse(read(root + "/package.json"));
 const html = read(root + "/src/cursor_mcp_plugin/ui.html");
 const code = read(root + "/src/cursor_mcp_plugin/code.js");
+const manifest = JSON.parse(read(root + "/src/cursor_mcp_plugin/manifest.json"));
+
+test("Figma plugin declares the supported local WebSocket origin", () => {
+  assert.deepEqual(manifest.networkAccess.allowedDomains, ["ws://localhost:3055"]);
+  assert.equal(manifest.main, "code.js");
+  assert.equal(manifest.ui, "ui.html");
+});
 
 async function waitFor(condition) {
   for (let i = 0; i < 200; i++) {
@@ -57,20 +64,27 @@ function plugin(t, port, storage = new Map()) {
     currentPage: { id: "1:0", type: "PAGE", name: "Private fixture", children: nodes, selection: [rect], loadAsync() {} },
     getNodeByIdAsync: async id => nodes.find(node => node.id === id),
     loadFontAsync: async () => {},
-    ui: { postMessage: message => window.onmessage({ data: { pluginMessage: message } }) },
+    ui: { postMessage: message => window.onmessage({ source: window.top, data: { pluginMessage: message } }) },
   };
   vm.runInNewContext(code, { figma, __html__: html, setTimeout, clearTimeout });
   const dom = new JSDOM(html, {
     runScripts: "dangerously",
     virtualConsole: new VirtualConsole().on("jsdomError", error => errors.push(error.message)),
     beforeParse(w) {
-      w.WebSocket = WebSocket;
+      // Node 18 can resolve localhost to IPv6 only. The desktop browser retries IPv4.
+      w.WebSocket = class extends WebSocket {
+        constructor(url) {
+          assert.equal(url, "ws://localhost:" + port);
+          super(url, { family: 4 });
+        }
+      };
       Object.defineProperty(w, "parent", { value: {
         postMessage: ({ pluginMessage }) => queueMicrotask(() => figma.ui.onmessage(pluginMessage)),
       } });
     },
   });
   const { window } = dom;
+  assert.notEqual(window.parent, window.top);
   const el = id => window.document.getElementById(id);
   t.after(() => {
     window.disconnectFromServer?.();
@@ -110,6 +124,8 @@ test("opaque UI, consent, session reset, channel switch and redacted logging", a
   const snippet = { code: "return figma.currentPage.name;" };
   assert.equal((await call("execute_code", snippet)).isError, true);
   const toggle = a.el("execute-code-allowed");
+  assert.equal(toggle.disabled, false);
+  a.window.onmessage({ source: {}, data: { pluginMessage: { type: "auto-disconnect" } } });
   assert.equal(toggle.disabled, false);
   toggle.click();
   await waitFor(() => toggle.checked);
@@ -154,6 +170,73 @@ test("vector reads and preflight validation with partial runtime failures", asyn
   const failed = await set({ name: "changed", opacity: 1 });
   assert.equal(failed.isError, true);
   assert.match(failed.content[0].text, /Failed at opacity.*Already applied.*name/);
+});
+
+test("Design duplicates a FigJam template and cleans up failed connections", async t => {
+  const { relay, call } = await bridge(t);
+  const { join, figma, rect, icon } = plugin(t, relay.port);
+  assert.ok(!(await join(call)).isError);
+  figma.editorType = "figma";
+  const page = figma.currentPage;
+  function insertChild(index, node) {
+    if (node.parent) node.parent.children.splice(node.parent.children.indexOf(node), 1);
+    node.parent = this;
+    this.children.splice(index, 0, node);
+  }
+  function appendChild(node) { this.insertChild(this.children.length, node); }
+  function remove() {
+    this.parent.children.splice(this.parent.children.indexOf(this), 1);
+    this.removed = true;
+  }
+  Object.assign(page, { insertChild, appendChild });
+  let nextId = 4;
+  const makeConnector = () => ({
+    id: "1:" + nextId++, type: "CONNECTOR", remove,
+    text: { fontName: { family: "", style: "" }, characters: "" },
+    clone() { throw Error("in clone: Cloning CONNECTOR nodes is not supported in the current editor"); },
+  });
+  const source = makeConnector();
+  page.insertChild(1, source);
+  const original = page.children.slice();
+  let failClone = false;
+  figma.createFrame = () => {
+    const frame = {
+      type: "FRAME", children: [], insertChild, appendChild, remove,
+      clone() {
+        if (failClone) throw Error("Failed to duplicate frame");
+        assert.equal(this.children[0], source);
+        const copy = figma.createFrame();
+        copy.appendChild(makeConnector());
+        return copy;
+      },
+    };
+    page.appendChild(frame);
+    return frame;
+  };
+  assert.ok(!(await call("set_default_connector", { connectorId: source.id })).isError);
+  const link = { startNodeId: rect.id, endNodeId: icon.id, text: "QA" };
+  const create = (...connections) => call("create_connections", { connections });
+  const mixed = await create(link, { ...link, endNodeId: "9:9" });
+  assert.equal(mixed.isError, true);
+  assert.match(mixed.content[0].text, /Created 1 connections: .*"success":false,"count":1.*Endpoint not found/);
+  const copy = page.children.at(-1);
+  assert.equal(copy.type, "CONNECTOR");
+  assert.equal(copy.connectorStart.endpointNodeId, rect.id);
+  assert.equal(copy.connectorEnd.endpointNodeId, icon.id);
+  assert.equal(copy.text.characters, link.text);
+  assert.equal(copy.text.fontName.family, "Inter");
+  assert.equal(source.text.characters, "");
+  copy.remove();
+  assert.deepEqual(page.children, original);
+  figma.loadFontAsync = async () => { throw Error("missing label font"); };
+  assert.match((await create(link)).content[0].text, /Created 0 connections: .*missing label font/);
+  assert.deepEqual(page.children, original);
+  failClone = true;
+  assert.match((await create(link)).content[0].text, /Failed to duplicate frame/);
+  assert.deepEqual(page.children, original);
+  source.clone = () => { const direct = makeConnector(); page.appendChild(direct); return direct; };
+  assert.ok(!(await create({ ...link, text: "" })).isError);
+  assert.equal(page.children.length, original.length + 1);
 });
 
 test("transport resolves falsy results and rejects errors without a synthetic result", async t => {

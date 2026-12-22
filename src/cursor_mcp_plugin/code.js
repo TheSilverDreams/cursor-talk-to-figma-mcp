@@ -64,7 +64,7 @@ figma.ui.onmessage = async (msg) => {
       try {
         const language = await figma.clientStorage.getAsync("language");
         if (["en", "ru", "zh"].includes(language)) figma.ui.postMessage({ type: "language", language });
-      } catch {
+      } catch (_error) {
         // The UI already has an English fallback.
       }
       break;
@@ -72,7 +72,7 @@ figma.ui.onmessage = async (msg) => {
       if (["en", "ru", "zh"].includes(msg.language)) {
         try {
           await figma.clientStorage.setAsync("language", msg.language);
-        } catch {
+        } catch (_error) {
           // Language changes still work for this session.
         }
       }
@@ -549,7 +549,7 @@ async function getReactions(nodeIds, commandId = generateCommandId()) {
             // Restore original stroke properties
             node.strokeWeight = originalStrokeWeight;
             node.strokes = originalStrokes;
-          } catch {
+          } catch (_error) {
             // Best effort. Continue without logging document content.
           }
         }, 1500);
@@ -884,7 +884,7 @@ async function createText(params) {
     });
     textNode.fontName = { family: "Inter", style: getFontStyle(fontWeight) };
     textNode.fontSize = parseInt(fontSize);
-  } catch {
+  } catch (_error) {
     // Best effort. Continue without logging document content.
   }
   setCharacters(textNode, text);
@@ -2520,7 +2520,7 @@ async function processTextNode(node, parentPath, depth) {
 
       try {
         node.fills = originalFills;
-      } catch {
+      } catch (_error) {
         // Best effort. Continue without logging document content.
       }
     } catch (highlightErr) {
@@ -2593,7 +2593,7 @@ async function findTextNodes(node, parentPath = [], depth = 0, textNodes = []) {
 
         try {
           node.fills = originalFills;
-        } catch {
+        } catch (_error) {
           // Best effort. Continue without logging document content.
         }
       } catch (highlightErr) {
@@ -2762,7 +2762,7 @@ async function setMultipleTextContents(params) {
             // Use delay function for consistent timing
             await delay(500);
             textNode.fills = originalFills;
-          } catch {
+          } catch (_error) {
             // Best effort. Continue without logging document content.
           }
         }
@@ -3594,7 +3594,7 @@ async function setInstanceOverrides(targetInstances, sourceResult) {
                 overrideNode[field] = sourceNode[field];
                 fieldApplied = true;
               }
-            } catch {
+            } catch (_error) {
               // Best effort. Continue without logging document content.
             }
           }
@@ -3996,11 +3996,11 @@ async function setDefaultConnector(params) {
           // The stored connector is no longer valid - find a new connector
           else {
           }
-        } catch {
+        } catch (_error) {
           // Best effort. Continue without logging document content.
         }
       }
-    } catch {
+    } catch (_error) {
       // Best effort. Continue without logging document content.
     }
     
@@ -4133,6 +4133,63 @@ async function createCursorNode(targetNodeId) {
   }
 }
 
+// Design accepts FigJam connectors but only duplicates them as part of a frame.
+// Keep reparenting synchronous and restore the original before editing the copy.
+function cloneConnector(source) {
+  try {
+    return source.clone();
+  } catch (error) {
+    if (figma.editorType !== "figma" || !/Cloning CONNECTOR nodes is not supported/i.test(error.message)) throw error;
+  }
+
+  const page = source.parent;
+  if (!page || page !== figma.currentPage) {
+    throw new Error("Place the default connector directly on the current page in Figma Design.");
+  }
+  const index = page.children.indexOf(source);
+  const holder = figma.createFrame();
+  let copy;
+  try {
+    try {
+      holder.x = holder.y = 0;
+      holder.appendChild(source);
+      copy = holder.clone();
+    } finally {
+      if (source.parent === holder) page.insertChild(index, source);
+    }
+    const connector = copy.children[0];
+    if (!connector || connector.type !== "CONNECTOR") throw new Error("Could not duplicate the connector.");
+    page.appendChild(connector);
+    return connector;
+  } finally {
+    if (copy) copy.remove();
+    // Never remove the original if the editor refused to move it back.
+    if (!holder.children.length) holder.remove();
+  }
+}
+
+async function setConnectorLabel(connector, label) {
+  const text = connector.text;
+  if (!label && !text.characters) return;
+  const font = text.fontName;
+  const hasFont = font && font.family && font.style;
+  const fallback = { family: "Inter", style: "Medium" };
+  if (hasFont) {
+    try {
+      await figma.loadFontAsync(font);
+    } catch (_error) {
+      await figma.loadFontAsync(fallback);
+      text.fontName = fallback;
+    }
+  } else {
+    // A blank, pasted FigJam connector can report an empty family and style.
+    await figma.loadFontAsync(fallback);
+    text.fontName = fallback;
+  }
+  text.characters = label;
+  if (text.characters !== label) throw new Error("Figma did not apply the connector label.");
+}
+
 async function createConnections(params) {
   if (!params || !params.connections || !Array.isArray(params.connections)) {
     throw new Error('Missing or invalid connections parameter');
@@ -4172,160 +4229,54 @@ async function createConnections(params) {
   let processedCount = 0;
   const totalCount = connections.length;
   
-  // Preload fonts (used for text if provided)
-  let fontLoaded = false;
-  
   for (let i = 0; i < connections.length; i++) {
+    const created = [];
     try {
-      const { startNodeId: originalStartId, endNodeId: originalEndId, text } = connections[i];
-      let startId = originalStartId;
-      let endId = originalEndId;
-
-      // Check and potentially replace start node ID
-      if (startId.includes(';')) {
-        const cursorResult = await createCursorNode(startId);
-        if (!cursorResult || !cursorResult.id) {
-          throw new Error(`Failed to create cursor node for nested start node: ${startId}`);
-        }
-        startId = cursorResult.id; 
-      }  
-      
-      const startNode = await figma.getNodeByIdAsync(startId);
-      if (!startNode) throw new Error(`Start node not found with ID: ${startId}`);
-
-      // Check and potentially replace end node ID
-      if (endId.includes(';')) {
-        const cursorResult = await createCursorNode(endId);
-        if (!cursorResult || !cursorResult.id) {
-          throw new Error(`Failed to create cursor node for nested end node: ${endId}`);
-        }
-        endId = cursorResult.id;
-      }
-      const endNode = await figma.getNodeByIdAsync(endId);
-      if (!endNode) throw new Error(`End node not found with ID: ${endId}`);
-
-      
-      // Clone the default connector
-      const clonedConnector = defaultConnector.clone();
-      
-      // Update connector name using potentially replaced node names
-      clonedConnector.name = `TTF_Connector/${startNode.id}/${endNode.id}`;
-      
-      // Set start and end points using potentially replaced IDs
-      clonedConnector.connectorStart = {
-        endpointNodeId: startId,
-        magnet: 'AUTO'
+      const { startNodeId: originalStartId, endNodeId: originalEndId, text = "" } = connections[i];
+      const endpoint = async id => {
+        const node = await figma.getNodeByIdAsync(id);
+        if (!node) throw new Error(`Endpoint not found with ID: ${id}`);
+        if (!id.includes(";")) return id;
+        const cursor = await createCursorNode(id);
+        if (!cursor.node) throw new Error(cursor.error || `Could not mark nested endpoint: ${id}`);
+        created.push(cursor.node);
+        return cursor.id;
       };
-      
-      clonedConnector.connectorEnd = {
-        endpointNodeId: endId,
-        magnet: 'AUTO'
-      };
-      
-      // Add text (if provided)
-      if (text) {
-        try {
-          // Try to load the necessary fonts
-          try {
-            // First check if default connector has font and use the same
-            if (defaultConnector.text && defaultConnector.text.fontName) {
-              const fontName = defaultConnector.text.fontName;
-              await figma.loadFontAsync(fontName);
-              clonedConnector.text.fontName = fontName;
-            } else {
-              // Try default Inter font
-              await figma.loadFontAsync({ family: "Inter", style: "Regular" });
-            }
-          } catch (fontError) {
-            // If first font load fails, try another font style
-            try {
-              await figma.loadFontAsync({ family: "Inter", style: "Medium" });
-            } catch (mediumFontError) {
-              // If second font fails, try system font
-              try {
-                await figma.loadFontAsync({ family: "System", style: "Regular" });
-              } catch (systemFontError) {
-                // If all font loading attempts fail, throw error
-                throw new Error(`Failed to load any font: ${fontError.message}`);
-              }
-            }
-          }
-          
-          // Set the text
-          clonedConnector.text.characters = text;
-        } catch (textError) {
-          // Continue with connection even if text setting fails
-          results.push({
-            id: clonedConnector.id,
-            startNodeId: startNodeId,
-            endNodeId: endNodeId,
-            text: "",
-            textError: textError.message
-          });
-          
-          // Continue to next connection
-          continue;
-        }
-      }
-      
-      // Add to results (using the *original* IDs for reference if needed)
+      const startId = await endpoint(originalStartId);
+      const endId = await endpoint(originalEndId);
+      const connector = cloneConnector(defaultConnector);
+      created.push(connector);
+      connector.connectorStart = { endpointNodeId: startId, magnet: "AUTO" };
+      connector.connectorEnd = { endpointNodeId: endId, magnet: "AUTO" };
+      await setConnectorLabel(connector, text);
+      connector.name = `TTF_Connector/${startId}/${endId}`;
       results.push({
-        id: clonedConnector.id,
+        id: connector.id,
         originalStartNodeId: originalStartId,
         originalEndNodeId: originalEndId,
-        usedStartNodeId: startId, // ID actually used for connection
-        usedEndNodeId: endId,     // ID actually used for connection
-        text: text || ""
+        usedStartNodeId: startId,
+        usedEndNodeId: endId,
+        text
       });
-      
-      // Update progress
-      processedCount++;
-      sendProgressUpdate(
-        commandId,
-        "create_connections",
-        "in_progress",
-        processedCount / totalCount,
-        totalCount,
-        processedCount,
-        `Created connection ${processedCount}/${totalCount}`
-      );
-      
     } catch (error) {
-      // Continue processing remaining connections even if an error occurs
-      processedCount++;
-      sendProgressUpdate(
-        commandId,
-        "create_connections",
-        "in_progress",
-        processedCount / totalCount,
-        totalCount,
-        processedCount,
-        `Error creating connection: ${error.message}`
-      );
-      
-      results.push({
-        error: error.message,
-        connectionInfo: connections[i]
-      });
+      for (const node of created.reverse()) {
+        if (!node.removed) node.remove();
+      }
+      results.push({ error: error.message, connectionInfo: connections[i] });
     }
+    processedCount++;
+    sendProgressUpdate(
+      commandId, "create_connections", "in_progress", processedCount / totalCount,
+      totalCount, processedCount, `Processed connection ${processedCount}/${totalCount}`
+    );
   }
-  
-  // Completion update
+
+  const count = results.filter(result => result.id).length;
   sendProgressUpdate(
-    commandId,
-    "create_connections",
-    "completed",
-    1,
-    totalCount,
-    totalCount,
-    `Completed creating ${results.length} connections`
+    commandId, "create_connections", "completed", 1, totalCount, totalCount,
+    `Created ${count} of ${totalCount} connections`
   );
-  
-  return {
-    success: true,
-    count: results.length,
-    connections: results
-  };
+  return { success: count === totalCount, count, connections: results };
 }
 
 // Set focus on a specific node

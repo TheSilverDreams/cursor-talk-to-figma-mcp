@@ -1196,7 +1196,7 @@
         state.error = false;
         renderConnectionStatus();
         try {
-          const socket = new WebSocket("ws://127.0.0.1:" + port);
+          const socket = new WebSocket("ws://localhost:" + port);
           state.socket = socket;
           const timer = setTimeout(() => {
             if (state.socket === socket && !state.connected) disconnectFromServer(true);
@@ -1351,7 +1351,8 @@
       }
 
       window.onmessage = (event) => {
-        if (event.source && event.source !== parent) return;
+        // Figma Desktop can deliver replies through the outer host of a nested UI.
+        if (event.source && event.source !== parent && event.source !== window.top && event.source !== window) return;
         const message = event.data && event.data.pluginMessage;
         if (!message) return;
 

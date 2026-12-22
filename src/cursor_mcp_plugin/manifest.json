@@ -11,14 +11,9 @@
   "permissions": [],
   "networkAccess": {
     "allowedDomains": [
-      "ws://localhost:3055",
-      "ws://127.0.0.1:3055"
+      "ws://localhost:3055"
     ],
-    "reasoning": "Connects to a local Talk to Figma Plus WebSocket relay on localhost.",
-    "devAllowedDomains": [
-      "http://localhost:3055",
-      "http://127.0.0.1:3055"
-    ]
+    "reasoning": "Connects to a local Talk to Figma Plus WebSocket relay on localhost."
   },
   "documentAccess": "dynamic-page"
 }
