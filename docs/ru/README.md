@@ -38,14 +38,18 @@ Upstream: [grab/cursor-talk-to-figma-mcp](https://github.com/grab/cursor-talk-to
 ```bash
 npm install -g talk-to-figma-plus
 # или из клона:
-npm install && npm run build && npm run setup
+npm ci && npm run build && npm run setup
 ```
 
 ### Relay (по умолчанию Node)
 
 ```bash
-npx talk-to-figma-plus-socket
-# или: npm run socket
+# После глобальной установки
+talk-to-figma-plus-socket
+# Из клона
+npm run socket
+# Без глобальной установки
+npx -y --package=talk-to-figma-plus talk-to-figma-plus-socket
 ```
 
 Переменные: `HOST` (по умолчанию `127.0.0.1`), `PORT` (по умолчанию `3055`). Статус: `GET http://127.0.0.1:3055/status`.
@@ -54,50 +58,20 @@ npx talk-to-figma-plus-socket
 
 ### Плагин Figma
 
-1. **Локально (нужно для новых инструментов):** Plugins → Development → Link existing plugin → `src/cursor_mcp_plugin/manifest.json`.
-2. **Из сообщества:** [плагин в Figma Community](https://www.figma.com/community/plugin/1485687494525374295/cursor-talk-to-figma-mcp-plugin) — может отставать от форка.
+В версии 0.4.2 обновите плагин, relay и MCP-сервер одновременно. Перезапустите их. В Figma выберите Plugins → Development → Import plugin from manifest и укажите `src/cursor_mcp_plugin/manifest.json` из этой версии. При глобальной установке корневую папку пакетов покажет `npm root -g`.
 
 ### Рабочий цикл
 
 1. Запустите relay.
 2. Откройте Figma, запустите плагин, подключитесь к relay (имя канала в UI плагина).
-3. В агенте: `join_channel` → `get_document_info` или `get_selection` → правки.
+3. Вызовите `join_channel` в агенте и нажмите «Разрешить» в плагине в течение 45 секунд. Подтверждайте только свои подключения. Плагин принимает одного агента за раз.
+4. Перед правками вызовите `get_document_info` или `get_selection`. Для `execute_code` требуется отдельное разрешение, которое сбрасывается при отключении и смене канала.
 
 ## Настройка MCP
 
-**Cursor** — `.cursor/mcp.json` в проекте или `~/.cursor/mcp.json`:
+После сборки запустите `npm run setup`. Скрипт обновляет только запись `mcpServers.TalkToFigmaPlus` в проектных файлах `.cursor/mcp.json` и `.mcp.json`. Если JSON повреждён, запись отменяется. Для ручной настройки используйте [переносимый пример](../../.mcp.example.json).
 
-```json
-{
-  "mcpServers": {
-    "TalkToFigma": {
-      "command": "bun",
-      "args": ["run", "E:/work/talk-to-figma-plus/dist/server.js"]
-    }
-  }
-}
-```
-
-Без Bun:
-
-```json
-{
-  "mcpServers": {
-    "TalkToFigma": {
-      "command": "node",
-      "args": ["E:/work/talk-to-figma-plus/dist/server.js"]
-    }
-  }
-}
-```
-
-**Claude Code** — `.mcp.json` в корне проекта с тем же блоком `mcpServers`, либо:
-
-```bash
-claude mcp add TalkToFigma -- bun run /полный/путь/dist/server.js
-```
-
-После `git pull` пересобирайте: `bun run build`.
+После обновления исходников повторите `npm ci` и `npm run build`.
 
 ## Примеры форка
 

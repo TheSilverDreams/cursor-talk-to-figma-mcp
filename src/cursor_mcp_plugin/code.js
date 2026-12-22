@@ -2,10 +2,7 @@
 // It handles Figma API commands
 
 // Plugin state
-const state = {
-  serverPort: 3055, // Default port
-};
-
+const state = { peer: null, executeCodeAllowed: false };
 
 // Helper function for progress updates
 async function sendProgressUpdate(
@@ -45,7 +42,6 @@ async function sendProgressUpdate(
 
   // Send to UI
   figma.ui.postMessage(update);
-  console.log(`Progress update: ${status} - ${progress}% - ${message}`);
 
   // Yield so the Figma plugin sandbox flushes postMessage to ui.html
   // before the next iteration begins
@@ -57,49 +53,38 @@ async function sendProgressUpdate(
 // Show UI
 figma.showUI(__html__, { width: 360, height: 680 });
 
-// Sync persisted Plus settings to the UI (no third-party analytics)
-(async () => {
-  try {
-    const executeCodeAllowed =
-      (await figma.clientStorage.getAsync("executeCodeAllowed")) === true;
-    figma.ui.postMessage({
-      type: "plus-settings",
-      executeCodeAllowed,
-    });
-  } catch (e) {
-    console.error("plus settings init failed:", e);
-    figma.ui.postMessage({ type: "plus-settings", executeCodeAllowed: false });
-  }
-})();
+// Never restore permission from clientStorage. Each approved peer starts with code disabled.
+function reportPermission() {
+  figma.ui.postMessage({ type: "plus-settings", peer: state.peer, executeCodeAllowed: state.executeCodeAllowed });
+}
 
-// Plugin commands from UI
 figma.ui.onmessage = async (msg) => {
   switch (msg.type) {
-    case "update-settings":
-      updateSettings(msg);
+    case "ui-ready":
+      try {
+        const language = await figma.clientStorage.getAsync("language");
+        if (["en", "ru", "zh"].includes(language)) figma.ui.postMessage({ type: "language", language });
+      } catch {
+        // The UI already has an English fallback.
+      }
+      break;
+    case "language":
+      if (["en", "ru", "zh"].includes(msg.language)) {
+        try {
+          await figma.clientStorage.setAsync("language", msg.language);
+        } catch {
+          // Language changes still work for this session.
+        }
+      }
+      break;
+    case "peer-changed":
+      state.peer = msg.peer || null;
+      state.executeCodeAllowed = false;
+      reportPermission();
       break;
     case "set-execute-code-allowed":
-      try {
-        await figma.clientStorage.setAsync(
-          "executeCodeAllowed",
-          msg.allowed === true
-        );
-        figma.ui.postMessage({
-          type: "plus-settings",
-          executeCodeAllowed: msg.allowed === true,
-        });
-        figma.notify(
-          msg.allowed === true
-            ? "execute_code enabled"
-            : "execute_code disabled"
-        );
-      } catch (e) {
-        figma.ui.postMessage({
-          type: "command-error",
-          id: "settings",
-          error: e.message || "Failed to save execute_code setting",
-        });
-      }
+      state.executeCodeAllowed = Boolean(state.peer && msg.peer === state.peer && msg.allowed === true);
+      reportPermission();
       break;
     case "notify":
       figma.notify(msg.message);
@@ -110,13 +95,16 @@ figma.ui.onmessage = async (msg) => {
     case "execute-command":
       // Execute commands received from UI (which gets them from WebSocket)
       try {
+        if (!state.peer || msg.peer !== state.peer) throw new Error("No approved connection.");
         const result = await handleCommand(msg.command, msg.params);
+        if (msg.peer !== state.peer) return;
         figma.ui.postMessage({
           type: "command-result",
           id: msg.id,
           result,
         });
       } catch (error) {
+        if (msg.peer !== state.peer) return;
         figma.ui.postMessage({
           type: "command-error",
           id: msg.id,
@@ -131,17 +119,6 @@ figma.ui.onmessage = async (msg) => {
 figma.on("run", ({ command }) => {
   figma.ui.postMessage({ type: "auto-connect" });
 });
-
-// Update plugin settings
-function updateSettings(settings) {
-  if (settings.serverPort) {
-    state.serverPort = settings.serverPort;
-  }
-
-  figma.clientStorage.setAsync("settings", {
-    serverPort: state.serverPort,
-  });
-}
 
 // Handle commands from UI
 async function handleCommand(command, params) {
@@ -265,7 +242,7 @@ async function handleCommand(command, params) {
       if (!params || !params.nodeIds || !Array.isArray(params.nodeIds)) {
         throw new Error("Missing or invalid nodeIds parameter");
       }
-      return await getReactions(params.nodeIds);  
+      return await getReactions(params.nodeIds, params.commandId);
     case "set_default_connector":
       return await setDefaultConnector(params);
     case "create_connections":
@@ -359,9 +336,10 @@ function rgbaToHex(color) {
   );
 }
 
-function filterFigmaNode(node) {
+function filterFigmaNode(node, child = false) {
+  if (!node) return null;
   if (node.type === "VECTOR") {
-    return null;
+    return child ? null : { id: node.id, type: node.type, name: node.name };
   }
 
   var filtered = {
@@ -435,7 +413,7 @@ function filterFigmaNode(node) {
   if (node.children) {
     filtered.children = node.children
       .map((child) => {
-        return filterFigmaNode(child);
+        return filterFigmaNode(child, true);
       })
       .filter((child) => {
         return child !== null;
@@ -488,9 +466,8 @@ async function getNodesInfo(nodeIds) {
   }
 }
 
-async function getReactions(nodeIds) {
+async function getReactions(nodeIds, commandId = generateCommandId()) {
   try {
-    const commandId = generateCommandId();
     sendProgressUpdate(
       commandId,
       "get_reactions",
@@ -572,12 +549,11 @@ async function getReactions(nodeIds) {
             // Restore original stroke properties
             node.strokeWeight = originalStrokeWeight;
             node.strokes = originalStrokes;
-          } catch (restoreError) {
-            console.error(`Error restoring node stroke: ${restoreError.message}`);
+          } catch {
+            // Best effort. Continue without logging document content.
           }
         }, 1500);
       } catch (highlightError) {
-        console.error(`Error highlighting node: ${highlightError.message}`);
         // Continue even if highlighting fails
       }
     }
@@ -908,8 +884,8 @@ async function createText(params) {
     });
     textNode.fontName = { family: "Inter", style: getFontStyle(fontWeight) };
     textNode.fontSize = parseInt(fontSize);
-  } catch (error) {
-    console.error("Error setting font size", error);
+  } catch {
+    // Best effort. Continue without logging document content.
   }
   setCharacters(textNode, text);
 
@@ -957,7 +933,6 @@ async function createText(params) {
 }
 
 async function setFillColor(params) {
-  console.log("setFillColor", params);
   const {
     nodeId,
     color: { r, g, b, a },
@@ -994,8 +969,6 @@ async function setFillColor(params) {
     },
     opacity: parseFloat(rgbColor.a),
   };
-
-  console.log("paintStyle", paintStyle);
 
   node.fills = [paintStyle];
 
@@ -1246,92 +1219,142 @@ const TEXT_PROPS = [
   "textAutoResize",
 ];
 
+function validateNodeProps(node, props, ranges) {
+  const record = v => v !== null && typeof v === "object" && !Array.isArray(v);
+  const unit = v => Number.isFinite(v) && v >= 0 && v <= 1;
+  const rgb = v => record(v) && unit(v.r) && unit(v.g) && unit(v.b);
+  const nonnegative = v => Number.isFinite(v) && v >= 0;
+  const pair = v => record(v) && Number.isFinite(v.x) && Number.isFinite(v.y);
+  const paint = v => {
+    if (!record(v) || (v.opacity !== undefined && !unit(v.opacity))) return false;
+    if (v.type === "SOLID") return rgb(v.color);
+    if (["GRADIENT_LINEAR", "GRADIENT_RADIAL", "GRADIENT_ANGULAR", "GRADIENT_DIAMOND"].includes(v.type)) {
+      return Array.isArray(v.gradientStops) && v.gradientStops.length >= 2 &&
+        v.gradientStops.every(s => record(s) && unit(s.position) && rgb(s.color) && unit(s.color.a)) &&
+        Array.isArray(v.gradientTransform) && v.gradientTransform.length === 2 &&
+        v.gradientTransform.every(row => Array.isArray(row) && row.length === 3 && row.every(Number.isFinite));
+    }
+    if (v.type === "IMAGE" || v.type === "VIDEO") {
+      const hash = v.type === "IMAGE" ? v.imageHash : v.videoHash;
+      return (hash === null || typeof hash === "string") &&
+        ["FILL", "FIT", "CROP", "TILE"].includes(v.scaleMode);
+    }
+    return v.type === "PATTERN" && typeof v.sourceNodeId === "string";
+  };
+  const paints = v => Array.isArray(v) && v.every(paint);
+  const effect = v => {
+    if (!record(v) || typeof v.visible !== "boolean") return false;
+    if (["DROP_SHADOW", "INNER_SHADOW"].includes(v.type)) {
+      return nonnegative(v.radius) && pair(v.offset) && rgb(v.color) &&
+        unit(v.color.a) && typeof v.blendMode === "string";
+    }
+    if (["LAYER_BLUR", "BACKGROUND_BLUR"].includes(v.type)) return nonnegative(v.radius);
+    return ["NOISE", "TEXTURE", "GLASS"].includes(v.type);
+  };
+  const enums = {
+    strokeAlign: ["INSIDE", "OUTSIDE", "CENTER"],
+    blendMode: ["PASS_THROUGH", "NORMAL", "DARKEN", "MULTIPLY", "LINEAR_BURN", "COLOR_BURN",
+      "LIGHTEN", "SCREEN", "LINEAR_DODGE", "COLOR_DODGE", "OVERLAY", "SOFT_LIGHT",
+      "HARD_LIGHT", "DIFFERENCE", "EXCLUSION", "HUE", "SATURATION", "COLOR", "LUMINOSITY"],
+    textCase: ["ORIGINAL", "UPPER", "LOWER", "TITLE", "SMALL_CAPS", "SMALL_CAPS_FORCED"],
+    textDecoration: ["NONE", "UNDERLINE", "STRIKETHROUGH"],
+    textAlignHorizontal: ["LEFT", "RIGHT", "CENTER", "JUSTIFIED"],
+    textAlignVertical: ["TOP", "CENTER", "BOTTOM"],
+    textAutoResize: ["NONE", "WIDTH_AND_HEIGHT", "HEIGHT", "TRUNCATE"],
+  };
+  const rules = {
+    name: v => typeof v === "string",
+    characters: v => typeof v === "string",
+    fontName: v => record(v) && typeof v.family === "string" && typeof v.style === "string",
+    fontSize: v => Number.isFinite(v) && v > 0,
+    letterSpacing: v => record(v) && ["PIXELS", "PERCENT"].includes(v.unit) && Number.isFinite(v.value),
+    lineHeight: v => record(v) && (v.unit === "AUTO" ||
+      (["PIXELS", "PERCENT"].includes(v.unit) && nonnegative(v.value))),
+    fills: paints, strokes: paints, effects: v => Array.isArray(v) && v.every(effect),
+    opacity: unit, cornerRadius: nonnegative, strokeWeight: nonnegative,
+    width: v => nonnegative(v) && (v > 0 || node.type === "LINE"),
+    height: v => nonnegative(v) && (v > 0 || node.type === "LINE"),
+    rotation: Number.isFinite, x: Number.isFinite, y: Number.isFinite,
+    visible: v => typeof v === "boolean", locked: v => typeof v === "boolean",
+    clipsContent: v => typeof v === "boolean",
+  };
+
+  if (!record(props)) throw new Error("props must be an object");
+  const keys = Object.keys(props);
+  if (!keys.length && !(Array.isArray(ranges) && ranges.length)) throw new Error("No properties to apply");
+  for (const key of keys) {
+    if (!NODE_PROP_ORDER.includes(key) && !["width", "height", "rotation", "x", "y"].includes(key)) {
+      throw new Error("Unknown property: " + key);
+    }
+    if (TEXT_PROPS.includes(key) && node.type !== "TEXT") throw new Error(key + " requires a TEXT node");
+    if (!(key in node)) throw new Error(node.type + " does not support " + key);
+    if (["width", "height"].includes(key) && typeof node.resize !== "function") {
+      throw new Error(node.type + " cannot be resized");
+    }
+    if (enums[key] ? !enums[key].includes(props[key]) : !rules[key](props[key])) {
+      throw new Error("Invalid value for " + key);
+    }
+  }
+  if (ranges === undefined) return;
+  if (node.type !== "TEXT" || !Array.isArray(ranges) || typeof node.setRangeFills !== "function") {
+    throw new Error("rangeFills requires a TEXT node and an array");
+  }
+  const length = (props.characters === undefined ? node.characters : props.characters).length;
+  ranges.forEach((range, index) => {
+    if (!record(range) || !Number.isInteger(range.start) || !Number.isInteger(range.end) ||
+        range.start < 0 || range.end <= range.start || range.end > length || !paints(range.fills)) {
+      throw new Error("Invalid rangeFills[" + index + "] for text length " + length);
+    }
+  });
+}
+
 async function setNodeProps(params) {
   const { nodeId, props = {}, rangeFills } = params || {};
-
-  if (!nodeId) {
-    throw new Error("Missing nodeId parameter");
-  }
-
+  if (!nodeId) throw new Error("Missing nodeId parameter");
   const node = await figma.getNodeByIdAsync(nodeId);
-  if (!node) {
-    throw new Error(`Node not found with ID: ${nodeId}`);
+  if (!node) throw new Error("Node not found with ID: " + nodeId);
+  validateNodeProps(node, props, rangeFills);
+
+  if (node.type === "TEXT" && (TEXT_PROPS.some(key => props[key] !== undefined) || rangeFills)) {
+    const fonts = node.characters.length > 0
+      ? node.getRangeAllFontNames(0, node.characters.length) : [node.fontName];
+    for (const font of fonts) await figma.loadFontAsync(font);
+    if (props.fontName) await figma.loadFontAsync(props.fontName);
   }
 
-  const isText = node.type === "TEXT";
-  const touchesText =
-    isText &&
-    (TEXT_PROPS.some((key) => props[key] !== undefined) || Array.isArray(rangeFills));
-
-  if (touchesText) {
-    const fonts =
-      node.characters.length > 0
-        ? node.getRangeAllFontNames(0, node.characters.length)
-        : [node.fontName];
-    for (const font of fonts) {
-      await figma.loadFontAsync(font);
-    }
-    if (props.fontName) {
-      await figma.loadFontAsync(props.fontName);
-    }
-  }
-
+  // The Plugin API may still reject a write, e.g. on a restricted instance.
   const applied = [];
-
+  function apply(key, write) {
+    try {
+      write();
+      applied.push(key);
+    } catch (error) {
+      throw new Error("Failed at " + key + ". Already applied: " + JSON.stringify(applied) +
+        ". " + (error.message || "Figma rejected the update"));
+    }
+  }
   for (const key of NODE_PROP_ORDER) {
-    if (props[key] === undefined) continue;
-    if (TEXT_PROPS.indexOf(key) !== -1 && !isText) {
-      throw new Error(`Property ${key} requires a TEXT node, got ${node.type}`);
-    }
-    if (!(key in node)) {
-      throw new Error(`Node ${node.type} does not support property ${key}`);
-    }
-    node[key] = props[key];
-    applied.push(key);
+    if (props[key] !== undefined) apply(key, () => { node[key] = props[key]; });
   }
-
   if (props.width !== undefined || props.height !== undefined) {
-    if (!("resize" in node)) {
-      throw new Error(`Node ${node.type} cannot be resized`);
-    }
-    node.resize(
-      props.width !== undefined ? props.width : node.width,
-      props.height !== undefined ? props.height : node.height
-    );
-    applied.push("size");
+    apply("size", () => node.resize(
+      props.width === undefined ? node.width : props.width,
+      props.height === undefined ? node.height : props.height
+    ));
   }
-
-  // Rotation pivots around the node origin, so it goes before x/y
-  if (props.rotation !== undefined) {
-    node.rotation = props.rotation;
-    applied.push("rotation");
+  // Rotation pivots around the node origin, so it goes before x/y.
+  for (const key of ["rotation", "x", "y"]) {
+    if (props[key] !== undefined) apply(key, () => { node[key] = props[key]; });
   }
-  if (props.x !== undefined) {
-    node.x = props.x;
-    applied.push("x");
-  }
-  if (props.y !== undefined) {
-    node.y = props.y;
-    applied.push("y");
-  }
-
-  if (Array.isArray(rangeFills)) {
-    if (!isText) {
-      throw new Error("rangeFills requires a TEXT node");
-    }
-    for (const range of rangeFills) {
-      node.setRangeFills(range.start, range.end, range.fills);
-    }
-    applied.push("rangeFills");
+  if (rangeFills && rangeFills.length) {
+    rangeFills.forEach((range, i) => apply("rangeFills[" + i + "]",
+      () => node.setRangeFills(range.start, range.end, range.fills)));
+    applied.splice(applied.length - rangeFills.length, rangeFills.length, "rangeFills");
   }
 
   return {
-    id: node.id,
-    name: node.name,
-    type: node.type,
-    applied,
-    x: "x" in node ? node.x : undefined,
-    y: "y" in node ? node.y : undefined,
+    id: node.id, name: node.name, type: node.type, applied,
+    x: "x" in node ? node.x : undefined, y: "y" in node ? node.y : undefined,
     width: "width" in node ? node.width : undefined,
     height: "height" in node ? node.height : undefined,
   };
@@ -1373,15 +1396,6 @@ function serializeResult(value, depth = 0, seen = new WeakSet()) {
   return out;
 }
 
-async function isExecuteCodeAllowed() {
-  try {
-    const allowed = await figma.clientStorage.getAsync("executeCodeAllowed");
-    return allowed === true;
-  } catch (e) {
-    return false;
-  }
-}
-
 async function executeCode(params) {
   const { code } = params || {};
 
@@ -1389,8 +1403,7 @@ async function executeCode(params) {
     throw new Error("Missing code parameter");
   }
 
-  const allowed = await isExecuteCodeAllowed();
-  if (!allowed) {
+  if (!state.peer || !state.executeCodeAllowed) {
     throw new Error(
       "execute_code is disabled in Talk to Figma Plus. Open the plugin Connection tab and enable Allow execute_code."
     );
@@ -1955,28 +1968,6 @@ async function setTextContent(params) {
   }
 }
 
-// Initialize settings on load
-(async function initializePlugin() {
-  try {
-    const savedSettings = await figma.clientStorage.getAsync("settings");
-    if (savedSettings) {
-      if (savedSettings.serverPort) {
-        state.serverPort = savedSettings.serverPort;
-      }
-    }
-
-    // Send initial settings to UI
-    figma.ui.postMessage({
-      type: "init-settings",
-      settings: {
-        serverPort: state.serverPort,
-      },
-    });
-  } catch (error) {
-    console.error("Error loading settings:", error);
-  }
-})();
-
 function uniqBy(arr, predicate) {
   const cb = typeof predicate === "function" ? predicate : (o) => o[predicate];
   return [
@@ -2031,10 +2022,6 @@ const setCharacters = async (node, characters, options) => {
       });
     }
   } catch (err) {
-    console.warn(
-      `Failed to load "${node.fontName["family"]} ${node.fontName["style"]}" font and replaced with fallback "${fallbackFont.family} ${fallbackFont.style}"`,
-      err
-    );
     await figma.loadFontAsync(fallbackFont);
     node.fontName = fallbackFont;
   }
@@ -2042,7 +2029,6 @@ const setCharacters = async (node, characters, options) => {
     node.characters = characters;
     return true;
   } catch (err) {
-    console.warn(`Failed to set characters. Skipped.`, err);
     return false;
   }
 };
@@ -2069,10 +2055,8 @@ const setCharactersWithStrictMatchFont = async (
   await figma.loadFontAsync(fallbackFont);
   node.fontName = fallbackFont;
   node.characters = characters;
-  console.log(fontHashTree);
   await Promise.all(
     Object.keys(fontHashTree).map(async (range) => {
-      console.log(range, fontHashTree[range]);
       const [start, end] = range.split("_");
       const [family, style] = fontHashTree[range].split("::");
       const matchedFont = {
@@ -2236,7 +2220,6 @@ async function cloneNode(params) {
 }
 
 async function scanTextNodes(params) {
-  console.log(`Starting to scan text nodes from node ID: ${params.nodeId}`);
   const {
     nodeId,
     useChunking = true,
@@ -2247,7 +2230,6 @@ async function scanTextNodes(params) {
   const node = await figma.getNodeByIdAsync(nodeId);
 
   if (!node) {
-    console.error(`Node with ID ${nodeId} not found`);
     // Send error progress update
     sendProgressUpdate(
       commandId,
@@ -2300,7 +2282,6 @@ async function scanTextNodes(params) {
         commandId,
       };
     } catch (error) {
-      console.error("Error scanning text nodes:", error);
 
       // Send error progress update
       sendProgressUpdate(
@@ -2319,7 +2300,6 @@ async function scanTextNodes(params) {
   }
 
   // Chunked implementation
-  console.log(`Using chunked scanning with chunk size: ${chunkSize}`);
 
   // First, collect all nodes to process (without processing them yet)
   const nodesToProcess = [];
@@ -2339,11 +2319,9 @@ async function scanTextNodes(params) {
   await collectNodesToProcess(node, [], 0, nodesToProcess);
 
   const totalNodes = nodesToProcess.length;
-  console.log(`Found ${totalNodes} total nodes to process`);
 
   // Calculate number of chunks needed
   const totalChunks = Math.ceil(totalNodes / chunkSize);
-  console.log(`Will process in ${totalChunks} chunks`);
 
   // Send update after node collection
   sendProgressUpdate(
@@ -2368,10 +2346,6 @@ async function scanTextNodes(params) {
 
   for (let i = 0; i < totalNodes; i += chunkSize) {
     const chunkEnd = Math.min(i + chunkSize, totalNodes);
-    console.log(
-      `Processing chunk ${chunksProcessed + 1}/${totalChunks} (nodes ${i} to ${chunkEnd - 1
-      })`
-    );
 
     // Send update before processing chunk
     sendProgressUpdate(
@@ -2405,7 +2379,6 @@ async function scanTextNodes(params) {
             chunkTextNodes.push(textNodeInfo);
           }
         } catch (error) {
-          console.error(`Error processing text node: ${error.message}`);
           // Continue with other nodes
         }
       }
@@ -2547,17 +2520,15 @@ async function processTextNode(node, parentPath, depth) {
 
       try {
         node.fills = originalFills;
-      } catch (err) {
-        console.error("Error resetting fills:", err);
+      } catch {
+        // Best effort. Continue without logging document content.
       }
     } catch (highlightErr) {
-      console.error("Error highlighting text node:", highlightErr);
       // Continue anyway, highlighting is just visual feedback
     }
 
     return safeTextNode;
   } catch (nodeErr) {
-    console.error("Error processing text node:", nodeErr);
     return null;
   }
 }
@@ -2622,17 +2593,15 @@ async function findTextNodes(node, parentPath = [], depth = 0, textNodes = []) {
 
         try {
           node.fills = originalFills;
-        } catch (err) {
-          console.error("Error resetting fills:", err);
+        } catch {
+          // Best effort. Continue without logging document content.
         }
       } catch (highlightErr) {
-        console.error("Error highlighting text node:", highlightErr);
         // Continue anyway, highlighting is just visual feedback
       }
 
       textNodes.push(safeTextNode);
     } catch (nodeErr) {
-      console.error("Error processing text node:", nodeErr);
       // Skip this node but continue with others
     }
   }
@@ -2668,10 +2637,6 @@ async function setMultipleTextContents(params) {
     throw new Error(errorMsg);
   }
 
-  console.log(
-    `Starting text replacement for node: ${nodeId} with ${text.length} text replacements`
-  );
-
   // Send started progress update
   sendProgressUpdate(
     commandId,
@@ -2697,8 +2662,6 @@ async function setMultipleTextContents(params) {
     chunks.push(text.slice(i, i + CHUNK_SIZE));
   }
 
-  console.log(`Split ${text.length} replacements into ${chunks.length} chunks`);
-
   // Send chunking info update
   sendProgressUpdate(
     commandId,
@@ -2718,10 +2681,6 @@ async function setMultipleTextContents(params) {
   // Process each chunk sequentially
   for (let chunkIndex = 0; chunkIndex < chunks.length; chunkIndex++) {
     const chunk = chunks[chunkIndex];
-    console.log(
-      `Processing chunk ${chunkIndex + 1}/${chunks.length} with ${chunk.length
-      } replacements`
-    );
 
     // Send chunk processing start update
     sendProgressUpdate(
@@ -2743,7 +2702,6 @@ async function setMultipleTextContents(params) {
     // Process replacements within a chunk in parallel
     const chunkPromises = chunk.map(async (replacement) => {
       if (!replacement.nodeId || replacement.text === undefined) {
-        console.error(`Missing nodeId or text for replacement`);
         return {
           success: false,
           nodeId: replacement.nodeId || "unknown",
@@ -2752,15 +2710,11 @@ async function setMultipleTextContents(params) {
       }
 
       try {
-        console.log(
-          `Attempting to replace text in node: ${replacement.nodeId}`
-        );
 
         // Get the text node to update (just to check it exists and get original text)
         const textNode = await figma.getNodeByIdAsync(replacement.nodeId);
 
         if (!textNode) {
-          console.error(`Text node not found: ${replacement.nodeId}`);
           return {
             success: false,
             nodeId: replacement.nodeId,
@@ -2769,9 +2723,6 @@ async function setMultipleTextContents(params) {
         }
 
         if (textNode.type !== "TEXT") {
-          console.error(
-            `Node is not a text node: ${replacement.nodeId} (type: ${textNode.type})`
-          );
           return {
             success: false,
             nodeId: replacement.nodeId,
@@ -2781,8 +2732,6 @@ async function setMultipleTextContents(params) {
 
         // Save original text for the result
         const originalText = textNode.characters;
-        console.log(`Original text: "${originalText}"`);
-        console.log(`Will translate to: "${replacement.text}"`);
 
         // Highlight the node before changing text
         let originalFills;
@@ -2798,9 +2747,6 @@ async function setMultipleTextContents(params) {
             },
           ];
         } catch (highlightErr) {
-          console.error(
-            `Error highlighting text node: ${highlightErr.message}`
-          );
           // Continue anyway, highlighting is just visual feedback
         }
 
@@ -2816,14 +2762,11 @@ async function setMultipleTextContents(params) {
             // Use delay function for consistent timing
             await delay(500);
             textNode.fills = originalFills;
-          } catch (restoreErr) {
-            console.error(`Error restoring fills: ${restoreErr.message}`);
+          } catch {
+            // Best effort. Continue without logging document content.
           }
         }
 
-        console.log(
-          `Successfully replaced text in node: ${replacement.nodeId}`
-        );
         return {
           success: true,
           nodeId: replacement.nodeId,
@@ -2831,9 +2774,6 @@ async function setMultipleTextContents(params) {
           translatedText: replacement.text,
         };
       } catch (error) {
-        console.error(
-          `Error replacing text in node ${replacement.nodeId}: ${error.message}`
-        );
         return {
           success: false,
           nodeId: replacement.nodeId,
@@ -2876,14 +2816,9 @@ async function setMultipleTextContents(params) {
 
     // Add a small delay between chunks to avoid overloading Figma
     if (chunkIndex < chunks.length - 1) {
-      console.log("Pausing between chunks to avoid overloading Figma...");
       await delay(1000); // 1 second delay between chunks
     }
   }
-
-  console.log(
-    `Replacement complete: ${successCount} successful, ${failureCount} failed`
-  );
 
   // Send completed progress update
   sendProgressUpdate(
@@ -3017,52 +2952,34 @@ async function getAnnotations(params) {
       return result;
     }
   } catch (error) {
-    console.error("Error in getAnnotations:", error);
     throw error;
   }
 }
 
 async function setAnnotation(params) {
   try {
-    console.log("=== setAnnotation Debug Start ===");
-    console.log("Input params:", JSON.stringify(params, null, 2));
 
     const { nodeId, annotationId, labelMarkdown, categoryId, properties } =
       params;
 
     // Validate required parameters
     if (!nodeId) {
-      console.error("Validation failed: Missing nodeId");
       return { success: false, error: "Missing nodeId" };
     }
 
     if (!labelMarkdown) {
-      console.error("Validation failed: Missing labelMarkdown");
       return { success: false, error: "Missing labelMarkdown" };
     }
 
-    console.log("Attempting to get node:", nodeId);
     // Get and validate node
     const node = await figma.getNodeByIdAsync(nodeId);
-    console.log("Node lookup result:", {
-      id: nodeId,
-      found: !!node,
-      type: node ? node.type : undefined,
-      name: node ? node.name : undefined,
-      hasAnnotations: node ? "annotations" in node : false,
-    });
 
     if (!node) {
-      console.error("Node lookup failed:", nodeId);
       return { success: false, error: `Node not found: ${nodeId}` };
     }
 
     // Validate node supports annotations
     if (!("annotations" in node)) {
-      console.error("Node annotation support check failed:", {
-        nodeType: node.type,
-        nodeId: node.id,
-      });
       return {
         success: false,
         error: `Node type ${node.type} does not support annotations`,
@@ -3076,32 +2993,16 @@ async function setAnnotation(params) {
 
     // Validate and add categoryId if provided
     if (categoryId) {
-      console.log("Adding categoryId to annotation:", categoryId);
       newAnnotation.categoryId = categoryId;
     }
 
     // Validate and add properties if provided
     if (properties && Array.isArray(properties) && properties.length > 0) {
-      console.log(
-        "Adding properties to annotation:",
-        JSON.stringify(properties, null, 2)
-      );
       newAnnotation.properties = properties;
     }
 
-    // Log current annotations before update
-    console.log("Current node annotations:", node.annotations);
-
     // Overwrite annotations
-    console.log(
-      "Setting new annotation:",
-      JSON.stringify(newAnnotation, null, 2)
-    );
     node.annotations = [newAnnotation];
-
-    // Verify the update
-    console.log("Updated node annotations:", node.annotations);
-    console.log("=== setAnnotation Debug End ===");
 
     return {
       success: true,
@@ -3110,12 +3011,6 @@ async function setAnnotation(params) {
       annotations: node.annotations,
     };
   } catch (error) {
-    console.error("=== setAnnotation Error ===");
-    console.error("Error details:", {
-      message: error.message,
-      stack: error.stack,
-      params: JSON.stringify(params, null, 2),
-    });
     return { success: false, error: error.message };
   }
 }
@@ -3128,7 +3023,6 @@ async function setAnnotation(params) {
  * @returns {Object} - Object containing found nodes
  */
 async function scanNodesByTypes(params) {
-  console.log(`Starting to scan nodes by types from node ID: ${params.nodeId}`);
   const { nodeId, types = [] } = params || {};
 
   if (!types || types.length === 0) {
@@ -3145,7 +3039,7 @@ async function scanNodesByTypes(params) {
   const matchingNodes = [];
 
   // Send a single progress update to notify start
-  const commandId = generateCommandId();
+  const commandId = (params && params.commandId) || generateCommandId();
   sendProgressUpdate(
     commandId,
     "scan_nodes_by_types",
@@ -3220,19 +3114,12 @@ async function findNodesByTypes(node, types, matchingNodes = []) {
 
 // Set multiple annotations with async progress updates
 async function setMultipleAnnotations(params) {
-  console.log("=== setMultipleAnnotations Debug Start ===");
-  console.log("Input params:", JSON.stringify(params, null, 2));
 
   const { nodeId, annotations } = params;
 
   if (!annotations || annotations.length === 0) {
-    console.error("Validation failed: No annotations provided");
     return { success: false, error: "No annotations provided" };
   }
-
-  console.log(
-    `Processing ${annotations.length} annotations for node ${nodeId}`
-  );
 
   const results = [];
   let successCount = 0;
@@ -3241,18 +3128,8 @@ async function setMultipleAnnotations(params) {
   // Process annotations sequentially
   for (let i = 0; i < annotations.length; i++) {
     const annotation = annotations[i];
-    console.log(
-      `\nProcessing annotation ${i + 1}/${annotations.length}:`,
-      JSON.stringify(annotation, null, 2)
-    );
 
     try {
-      console.log("Calling setAnnotation with params:", {
-        nodeId: annotation.nodeId,
-        labelMarkdown: annotation.labelMarkdown,
-        categoryId: annotation.categoryId,
-        properties: annotation.properties,
-      });
 
       const result = await setAnnotation({
         nodeId: annotation.nodeId,
@@ -3261,12 +3138,9 @@ async function setMultipleAnnotations(params) {
         properties: annotation.properties,
       });
 
-      console.log("setAnnotation result:", JSON.stringify(result, null, 2));
-
       if (result.success) {
         successCount++;
         results.push({ success: true, nodeId: annotation.nodeId });
-        console.log(`✓ Annotation ${i + 1} applied successfully`);
       } else {
         failureCount++;
         results.push({
@@ -3274,7 +3148,6 @@ async function setMultipleAnnotations(params) {
           nodeId: annotation.nodeId,
           error: result.error,
         });
-        console.error(`✗ Annotation ${i + 1} failed:`, result.error);
       }
     } catch (error) {
       failureCount++;
@@ -3284,11 +3157,6 @@ async function setMultipleAnnotations(params) {
         error: error.message,
       };
       results.push(errorResult);
-      console.error(`✗ Annotation ${i + 1} failed with error:`, error);
-      console.error("Error details:", {
-        message: error.message,
-        stack: error.stack,
-      });
     }
   }
 
@@ -3300,16 +3168,12 @@ async function setMultipleAnnotations(params) {
     results: results,
   };
 
-  console.log("\n=== setMultipleAnnotations Summary ===");
-  console.log(JSON.stringify(summary, null, 2));
-  console.log("=== setMultipleAnnotations Debug End ===");
-
   return summary;
 }
 
 async function deleteMultipleNodes(params) {
   const { nodeIds } = params || {};
-  const commandId = generateCommandId();
+  const commandId = (params && params.commandId) || generateCommandId();
 
   if (!nodeIds || !Array.isArray(nodeIds) || nodeIds.length === 0) {
     const errorMsg = "Missing or invalid nodeIds parameter";
@@ -3325,8 +3189,6 @@ async function deleteMultipleNodes(params) {
     );
     throw new Error(errorMsg);
   }
-
-  console.log(`Starting deletion of ${nodeIds.length} nodes`);
 
   // Send started progress update
   sendProgressUpdate(
@@ -3352,8 +3214,6 @@ async function deleteMultipleNodes(params) {
     chunks.push(nodeIds.slice(i, i + CHUNK_SIZE));
   }
 
-  console.log(`Split ${nodeIds.length} deletions into ${chunks.length} chunks`);
-
   // Send chunking info update
   sendProgressUpdate(
     commandId,
@@ -3373,10 +3233,6 @@ async function deleteMultipleNodes(params) {
   // Process each chunk sequentially
   for (let chunkIndex = 0; chunkIndex < chunks.length; chunkIndex++) {
     const chunk = chunks[chunkIndex];
-    console.log(
-      `Processing chunk ${chunkIndex + 1}/${chunks.length} with ${chunk.length
-      } nodes`
-    );
 
     // Send chunk processing start update
     sendProgressUpdate(
@@ -3401,7 +3257,6 @@ async function deleteMultipleNodes(params) {
         const node = await figma.getNodeByIdAsync(nodeId);
 
         if (!node) {
-          console.error(`Node not found: ${nodeId}`);
           return {
             success: false,
             nodeId: nodeId,
@@ -3419,14 +3274,12 @@ async function deleteMultipleNodes(params) {
         // Delete the node
         node.remove();
 
-        console.log(`Successfully deleted node: ${nodeId}`);
         return {
           success: true,
           nodeId: nodeId,
           nodeInfo: nodeInfo,
         };
       } catch (error) {
-        console.error(`Error deleting node ${nodeId}: ${error.message}`);
         return {
           success: false,
           nodeId: nodeId,
@@ -3469,14 +3322,9 @@ async function deleteMultipleNodes(params) {
 
     // Add a small delay between chunks
     if (chunkIndex < chunks.length - 1) {
-      console.log("Pausing between chunks...");
       await delay(1000);
     }
   }
-
-  console.log(
-    `Deletion complete: ${successCount} successful, ${failureCount} failed`
-  );
 
   // Send completed progress update
   sendProgressUpdate(
@@ -3509,17 +3357,14 @@ async function deleteMultipleNodes(params) {
 
 // Implementation for getInstanceOverrides function
 async function getInstanceOverrides(instanceNode = null) {
-  console.log("=== getInstanceOverrides called ===");
 
   let sourceInstance = null;
 
   // Check if an instance node was passed directly
   if (instanceNode) {
-    console.log("Using provided instance node");
 
     // Validate that the provided node is an instance
     if (instanceNode.type !== "INSTANCE") {
-      console.error("Provided node is not an instance");
       figma.notify("Provided node is not a component instance");
       return { success: false, message: "Provided node is not a component instance" };
     }
@@ -3527,14 +3372,12 @@ async function getInstanceOverrides(instanceNode = null) {
     sourceInstance = instanceNode;
   } else {
     // No node provided, use selection
-    console.log("No node provided, using current selection");
 
     // Get the current selection
     const selection = figma.currentPage.selection;
 
     // Check if there's anything selected
     if (selection.length === 0) {
-      console.log("No nodes selected");
       figma.notify("Please select at least one instance");
       return { success: false, message: "No nodes selected" };
     }
@@ -3543,7 +3386,6 @@ async function getInstanceOverrides(instanceNode = null) {
     const instances = selection.filter(node => node.type === "INSTANCE");
 
     if (instances.length === 0) {
-      console.log("No instances found in selection");
       figma.notify("Please select at least one component instance");
       return { success: false, message: "No instances found in selection" };
     }
@@ -3553,17 +3395,13 @@ async function getInstanceOverrides(instanceNode = null) {
   }
 
   try {
-    console.log(`Getting instance information:`);
-    console.log(sourceInstance);
 
     // Get component overrides and main component
     const overrides = sourceInstance.overrides || [];
-    console.log(`  Raw Overrides:`, overrides);
 
     // Get main component
     const mainComponent = await sourceInstance.getMainComponentAsync();
     if (!mainComponent) {
-      console.error("Failed to get main component");
       figma.notify("Failed to get main component");
       return { success: false, message: "Failed to get main component" };
     }
@@ -3577,12 +3415,10 @@ async function getInstanceOverrides(instanceNode = null) {
       overridesCount: overrides.length
     };
 
-    console.log("Data to return to MCP server:", returnData);
     figma.notify(`Got component information from "${sourceInstance.name}"`);
 
     return returnData;
   } catch (error) {
-    console.error("Error in getInstanceOverrides:", error);
     figma.notify(`Error: ${error.message}`);
     return {
       success: false,
@@ -3616,7 +3452,6 @@ async function getValidTargetInstances(targetNodeIds) {
   } else {
     return { success: false, message: "Invalid target node IDs provided" };
   }
-
 
   return { success: true, message: "Valid target instances provided", targetInstances };
 }
@@ -3674,12 +3509,7 @@ async function getSourceInstanceData(sourceInstanceId) {
 async function setInstanceOverrides(targetInstances, sourceResult) {
   try {
 
-
     const { sourceInstance, mainComponent, overrides } = sourceResult;
-
-    console.log(`Processing ${targetInstances.length} instances with ${overrides.length} overrides`);
-    console.log(`Source instance: ${sourceInstance.id}, Main component: ${mainComponent.id}`);
-    console.log(`Overrides:`, overrides);
 
     // Process all instances
     const results = [];
@@ -3689,7 +3519,6 @@ async function setInstanceOverrides(targetInstances, sourceResult) {
       try {
         // // Skip if trying to apply to the source instance itself
         // if (targetInstance.id === sourceInstance.id) {
-        //   console.log(`Skipping source instance itself: ${targetInstance.id}`);
         //   results.push({
         //     success: false,
         //     instanceId: targetInstance.id,
@@ -3702,9 +3531,7 @@ async function setInstanceOverrides(targetInstances, sourceResult) {
         // Swap component
         try {
           targetInstance.swapComponent(mainComponent);
-          console.log(`Swapped component for instance "${targetInstance.name}"`);
         } catch (error) {
-          console.error(`Error swapping component for instance "${targetInstance.name}":`, error);
           results.push({
             success: false,
             instanceId: targetInstance.id,
@@ -3728,14 +3555,12 @@ async function setInstanceOverrides(targetInstances, sourceResult) {
           const overrideNode = await figma.getNodeByIdAsync(overrideNodeId);
 
           if (!overrideNode) {
-            console.log(`Override node not found: ${overrideNodeId}`);
             continue;
           }
 
           // Get source node to copy properties from
           const sourceNode = await figma.getNodeByIdAsync(override.id);
           if (!sourceNode) {
-            console.log(`Source node not found: ${override.id}`);
             continue;
           }
 
@@ -3769,8 +3594,8 @@ async function setInstanceOverrides(targetInstances, sourceResult) {
                 overrideNode[field] = sourceNode[field];
                 fieldApplied = true;
               }
-            } catch (fieldError) {
-              console.error(`Error applying field ${field}:`, fieldError);
+            } catch {
+              // Best effort. Continue without logging document content.
             }
           }
 
@@ -3787,7 +3612,6 @@ async function setInstanceOverrides(targetInstances, sourceResult) {
             instanceName: targetInstance.name,
             appliedCount
           });
-          console.log(`Applied ${appliedCount} overrides to "${targetInstance.name}"`);
         } else {
           results.push({
             success: false,
@@ -3797,7 +3621,6 @@ async function setInstanceOverrides(targetInstances, sourceResult) {
           });
         }
       } catch (instanceError) {
-        console.error(`Error processing instance "${targetInstance.name}":`, instanceError);
         results.push({
           success: false,
           instanceId: targetInstance.id,
@@ -3825,7 +3648,6 @@ async function setInstanceOverrides(targetInstances, sourceResult) {
     }
 
   } catch (error) {
-    console.error("Error in setInstanceOverrides:", error);
     const message = `Error: ${error.message}`;
     figma.notify(message);
     return { success: false, message };
@@ -4173,14 +3995,13 @@ async function setDefaultConnector(params) {
           }
           // The stored connector is no longer valid - find a new connector
           else {
-            console.log(`Stored connector ID ${existingConnectorId} is no longer valid, finding a new connector...`);
           }
-        } catch (error) {
-          console.log(`Error finding stored connector: ${error.message}. Will try to set a new one.`);
+        } catch {
+          // Best effort. Continue without logging document content.
         }
       }
-    } catch (error) {
-      console.log(`Error checking for existing connector: ${error.message}`);
+    } catch {
+      // Best effort. Continue without logging document content.
     }
     
     // If there is no stored default connector or it is invalid, find one in the current page
@@ -4285,37 +4106,29 @@ async function createCursorNode(targetNodeId) {
       parentNode.absoluteBoundingBox
     ) {
       // if the targetNode has absoluteBoundingBox, set the importedNode's absoluteBoundingBox to the targetNode's absoluteBoundingBox
-      console.log('targetNode.absoluteBoundingBox', targetNode.absoluteBoundingBox);
-      console.log('parentNode.absoluteBoundingBox', parentNode.absoluteBoundingBox);
       importedNode.x = targetNode.absoluteBoundingBox.x - parentNode.absoluteBoundingBox.x  + targetNode.absoluteBoundingBox.width / 2 - 48 / 2
       importedNode.y = targetNode.absoluteBoundingBox.y - parentNode.absoluteBoundingBox.y + targetNode.absoluteBoundingBox.height / 2 - 48 / 2;
     } else if (
       'x' in targetNode && 'y' in targetNode && 'width' in targetNode && 'height' in targetNode) {
         // if the targetNode has x, y, width, height, calculate center based on relative position
-        console.log('targetNode.x/y/width/height', targetNode.x, targetNode.y, targetNode.width, targetNode.height);
         importedNode.x = targetNode.x + targetNode.width / 2 - 48 / 2;
         importedNode.y = targetNode.y + targetNode.height / 2 - 48 / 2;
     } else {
       // Fallback: Place at top-left of target if possible, otherwise at (0,0) relative to parent
       if ('x' in targetNode && 'y' in targetNode) {
-        console.log('Fallback to targetNode x/y');
         importedNode.x = targetNode.x;
         importedNode.y = targetNode.y;
       } else {
-        console.log('Fallback to (0,0)');
         importedNode.x = 0;
         importedNode.y = 0;
       }
     }
 
     // get the importedNode ID and the importedNode
-    console.log('importedNode', importedNode);
-
 
     return { id: importedNode.id, node: importedNode };
     
   } catch (error) {
-    console.error("Error creating cursor from SVG:", error);
     return { id: null, node: null, error: error.message };
   }
 }
@@ -4328,7 +4141,7 @@ async function createConnections(params) {
   const { connections } = params;
   
   // Command ID for progress tracking
-  const commandId = generateCommandId();
+  const commandId = (params && params.commandId) || generateCommandId();
   sendProgressUpdate(
     commandId,
     "create_connections",
@@ -4370,7 +4183,6 @@ async function createConnections(params) {
 
       // Check and potentially replace start node ID
       if (startId.includes(';')) {
-        console.log(`Nested start node detected: ${startId}. Creating cursor node.`);
         const cursorResult = await createCursorNode(startId);
         if (!cursorResult || !cursorResult.id) {
           throw new Error(`Failed to create cursor node for nested start node: ${startId}`);
@@ -4383,7 +4195,6 @@ async function createConnections(params) {
 
       // Check and potentially replace end node ID
       if (endId.includes(';')) {
-        console.log(`Nested end node detected: ${endId}. Creating cursor node.`);
         const cursorResult = await createCursorNode(endId);
         if (!cursorResult || !cursorResult.id) {
           throw new Error(`Failed to create cursor node for nested end node: ${endId}`);
@@ -4443,7 +4254,6 @@ async function createConnections(params) {
           // Set the text
           clonedConnector.text.characters = text;
         } catch (textError) {
-          console.error("Error setting text:", textError);
           // Continue with connection even if text setting fails
           results.push({
             id: clonedConnector.id,
@@ -4481,7 +4291,6 @@ async function createConnections(params) {
       );
       
     } catch (error) {
-      console.error("Error creating connection", error);
       // Continue processing remaining connections even if an error occurs
       processedCount++;
       sendProgressUpdate(

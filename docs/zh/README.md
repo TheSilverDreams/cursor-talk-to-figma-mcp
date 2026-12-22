@@ -21,26 +21,27 @@ npm 包名：`talk-to-figma-plus`
 ```bash
 npm install -g talk-to-figma-plus
 # 或克隆后：
-npm install && npm run build && npm run setup
+npm ci && npm run build && npm run setup
 ```
 
 ### 启动中继（默认 Node）
 
 ```bash
-npx talk-to-figma-plus-socket
+npx -y --package=talk-to-figma-plus talk-to-figma-plus-socket
 # 或：npm run socket
 ```
 
 ### Figma 插件
 
 Plugins → Development → Link existing plugin → 选择 `src/cursor_mcp_plugin/manifest.json`  
-社区版插件可能不含本分支新工具。
+升级到 0.4.2 时请同时更新插件、中继和 MCP 服务，并重新启动。
 
 ### 使用流程
 
 1. 启动中继  
 2. Figma 中运行插件并连接  
-3. 在 AI 中调用 `join_channel`，再 `get_document_info` / `get_selection`
+3. 在 AI 中调用 `join_channel`，在 45 秒内点击插件中的“允许”。只批准自己发起的请求。
+4. 调用 `get_document_info` / `get_selection`。每次连接都需要重新启用 `execute_code`。
 
 ## MCP 配置示例
 
@@ -49,7 +50,7 @@ Plugins → Development → Link existing plugin → 选择 `src/cursor_mcp_plug
 ```json
 {
   "mcpServers": {
-    "TalkToFigma": {
+    "TalkToFigmaPlus": {
       "command": "node",
       "args": ["/绝对路径/talk-to-figma-plus/dist/server.js"]
     }

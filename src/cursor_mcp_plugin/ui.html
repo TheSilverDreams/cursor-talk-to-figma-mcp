@@ -568,13 +568,22 @@
           </div>
         </div>
 
+        <div id="approval" class="section hidden" role="alert">
+          <p class="prose" data-i18n="connection.prompt"></p>
+          <div class="channel-row">
+            <button id="approve" class="primary" type="button" data-i18n="connection.approve"></button>
+            <button id="decline" class="secondary" type="button" data-i18n="connection.decline"></button>
+          </div>
+        </div>
+        <p class="prose hidden" id="agent-status" aria-live="polite"></p>
+
         <div id="execute-safety" class="section">
           <label class="checkbox-row" for="execute-code-allowed">
-            <input type="checkbox" id="execute-code-allowed" />
+            <input type="checkbox" id="execute-code-allowed" disabled />
             <span data-i18n="connection.allowExecute">Allow execute_code</span>
           </label>
           <p class="prose" style="margin-bottom: 0" data-i18n="connection.executeHint">
-            When off, the agent cannot run arbitrary Plugin API JavaScript. Off by default.
+            Allow arbitrary Plugin API JavaScript for this connection only.
           </p>
         </div>
 
@@ -638,7 +647,7 @@
             <strong style="display: block; margin-top: var(--space-md)" data-i18n="guide.relayBunx"
               >Published socket package</strong
             >
-            <code class="cmd">npx talk-to-figma-plus-socket</code>
+            <code class="cmd">npx -y --package=talk-to-figma-plus talk-to-figma-plus-socket</code>
             <strong style="display: block; margin-top: var(--space-md)" data-i18n="guide.relayNode"
               >Node.js 18+ (no Bun)</strong
             >
@@ -652,7 +661,7 @@
             <li data-i18n="guide.step1">Start the relay in a terminal.</li>
             <li data-i18n="guide.step2">Add the MCP server config to Cursor or Claude Code.</li>
             <li data-i18n="guide.step3">Click Connect here; a channel is joined automatically.</li>
-            <li data-i18n="guide.step4">In the agent, call join_channel with the same channel name.</li>
+            <li data-i18n="guide.step4">Call join_channel with this channel, then approve the connection in the plugin.</li>
           </ol>
 
           <h2 class="section-title" data-i18n="guide.forkTitle">Plus fork highlights</h2>
@@ -681,7 +690,7 @@
           </p>
           <p class="prose">
             <span data-i18n="about.license">Licensed under MIT (same as upstream).</span>
-            <span data-i18n="about.versionLabel">Version</span>: <span id="about-version">0.4.1</span>
+            <span data-i18n="about.versionLabel">Version</span>: <span id="about-version">0.4.2</span>
           </p>
 
           <h2 class="section-title" data-i18n="about.upgradesTitle">Fork upgrades</h2>
@@ -700,7 +709,7 @@
     </div>
 
     <script>
-      const LANG_STORAGE_KEY = "talk-to-figma-plus-lang";
+
 
       const I18N = {
         en: {
@@ -716,8 +725,12 @@
           "connection.copyChannel": "Copy",
           "connection.channelCopied": "Copied",
           "connection.allowExecute": "Allow execute_code",
-          "connection.executeHint":
-            "When off, the agent cannot run arbitrary Plugin API JavaScript. Off by default.",
+          "connection.prompt": "Allow this agent to read and edit the open file? Approve only a connection you just requested.",
+          "connection.approve": "Approve",
+          "connection.decline": "Decline",
+          "connection.waiting": "Waiting for join_channel",
+          "connection.approved": "Agent connected",
+          "connection.executeHint": "Allow arbitrary Plugin API JavaScript for this connection only.",
           "connection.snippetLog": "Recent execute_code",
           "connection.snippetLogEmpty": "No snippets yet",
           "connection.clearLog": "Clear log",
@@ -755,8 +768,7 @@
           "guide.step1": "Start the relay in a terminal.",
           "guide.step2": "Add the MCP server config to Cursor or Claude Code.",
           "guide.step3": "Click Connect here; a channel is joined automatically.",
-          "guide.step4":
-            "In the agent, call join_channel with the same channel name.",
+          "guide.step4": "Call join_channel with this channel, then approve the connection in the plugin.",
           "guide.forkTitle": "Plus fork highlights",
           "guide.fork1": "execute_code — run Plugin API JavaScript from the agent",
           "guide.fork2": "set_node_props — batch fills, effects, text, and layout props",
@@ -792,8 +804,12 @@
           "connection.copyChannel": "Копировать",
           "connection.channelCopied": "Скопировано",
           "connection.allowExecute": "Разрешить execute_code",
-          "connection.executeHint":
-            "Если выключено, агент не может выполнять произвольный JavaScript Plugin API. По умолчанию выключено.",
+          "connection.prompt": "Разрешить агенту читать и изменять открытый файл? Подтверждайте только свои подключения.",
+          "connection.approve": "Разрешить",
+          "connection.decline": "Отклонить",
+          "connection.waiting": "Ожидаю join_channel",
+          "connection.approved": "Агент подключён",
+          "connection.executeHint": "Разрешить произвольный JavaScript через Plugin API до отключения агента.",
           "connection.snippetLog": "Последние execute_code",
           "connection.snippetLogEmpty": "Пока нет фрагментов",
           "connection.clearLog": "Очистить журнал",
@@ -831,8 +847,7 @@
           "guide.step1": "Запустите реле в терминале.",
           "guide.step2": "Добавьте конфиг MCP в Cursor или Claude Code.",
           "guide.step3": "Нажмите Подключить — канал создаётся автоматически.",
-          "guide.step4":
-            "В агенте вызовите join_channel с тем же именем канала.",
+          "guide.step4": "Вызовите join_channel с этим каналом и подтвердите подключение в плагине.",
           "guide.forkTitle": "Особенности форка Plus",
           "guide.fork1": "execute_code — выполнение JavaScript Plugin API из агента",
           "guide.fork2": "set_node_props — пакетное изменение заливок, эффектов и текста",
@@ -868,8 +883,12 @@
           "connection.copyChannel": "复制",
           "connection.channelCopied": "已复制",
           "connection.allowExecute": "允许 execute_code",
-          "connection.executeHint":
-            "关闭时，代理无法运行任意 Plugin API JavaScript。默认关闭。",
+          "connection.prompt": "允许此代理读取和修改当前文件吗？请仅批准自己刚刚发起的请求。",
+          "connection.approve": "允许",
+          "connection.decline": "拒绝",
+          "connection.waiting": "等待 join_channel",
+          "connection.approved": "代理已连接",
+          "connection.executeHint": "仅在本次连接中允许执行任意 Plugin API JavaScript。",
           "connection.snippetLog": "最近的 execute_code",
           "connection.snippetLogEmpty": "暂无代码片段",
           "connection.clearLog": "清除日志",
@@ -906,7 +925,7 @@
           "guide.step1": "在终端启动中继。",
           "guide.step2": "在 Cursor 或 Claude Code 中添加 MCP 配置。",
           "guide.step3": "点击连接；频道会自动加入。",
-          "guide.step4": "在代理中调用 join_channel，使用相同频道名。",
+          "guide.step4": "调用 join_channel 并在插件中批准连接。",
           "guide.forkTitle": "Plus 分支亮点",
           "guide.fork1": "execute_code — 从代理运行 Plugin API JavaScript",
           "guide.fork2": "set_node_props — 批量修改填充、效果与文本",
@@ -928,7 +947,7 @@
         },
       };
 
-      let currentLang = localStorage.getItem(LANG_STORAGE_KEY) || "en";
+      let currentLang = "en";
       if (!I18N[currentLang]) currentLang = "en";
 
       function t(key, vars) {
@@ -969,7 +988,6 @@
       function setLanguage(lang) {
         if (!I18N[lang]) return;
         currentLang = lang;
-        localStorage.setItem(LANG_STORAGE_KEY, lang);
         applyStaticI18n();
         renderConnectionStatus();
         refreshProgressIdleText();
@@ -977,7 +995,11 @@
       }
 
       document.querySelectorAll(".lang-btn").forEach((btn) => {
-        btn.addEventListener("click", () => setLanguage(btn.dataset.lang));
+        btn.addEventListener("click", () => {
+          languageChanged = true;
+          setLanguage(btn.dataset.lang);
+          postPlugin({ type: "language", language: currentLang });
+        });
       });
 
       document.getElementById("link-upstream").addEventListener("click", (e) => {
@@ -988,27 +1010,24 @@
       // WebSocket connection state
       const state = {
         connected: false,
+        connecting: false,
         socket: null,
-        serverPort: 3055,
-        pendingRequests: new Map(),
         channel: null,
-        commandTracking: new Map(),
-        statusSnapshot: {
-          isConnected: false,
-          mode: "disconnected",
-          customHtml: null,
-          channelName: null,
-          errorText: null,
-        },
+        peer: null,
+        pending: null,
+        approved: null,
+        commands: new Set(),
         lastProgress: null,
+        error: false,
       };
-
-      const analytics = {
-        track() {},
-        setClientId() {},
-      };
-
-      const EXECUTE_CODE_STORAGE_KEY = "talk-to-figma-plus-execute-code";
+      function postPlugin(message) {
+        parent.postMessage({ pluginMessage: message }, "*");
+      }
+      const approval = document.getElementById("approval");
+      const accept = document.getElementById("approve");
+      const decline = document.getElementById("decline");
+      const agentStatus = document.getElementById("agent-status");
+      let languageChanged = false;
       const SNIPPET_LOG_MAX = 8;
       const snippetLogEntries = [];
 
@@ -1034,7 +1053,6 @@
 
       function setExecuteCodeAllowedUi(allowed) {
         executeCodeCheckbox.checked = !!allowed;
-        localStorage.setItem(EXECUTE_CODE_STORAGE_KEY, allowed ? "1" : "0");
       }
 
       function truncateSnippetPreview(code, maxLen) {
@@ -1088,23 +1106,10 @@
         renderSnippetLog();
       }
 
-      const storedExecuteAllowed = localStorage.getItem(EXECUTE_CODE_STORAGE_KEY);
-      if (storedExecuteAllowed !== null) {
-        executeCodeCheckbox.checked = storedExecuteAllowed === "1";
-      }
-
       executeCodeCheckbox.addEventListener("change", () => {
         const allowed = executeCodeCheckbox.checked;
-        localStorage.setItem(EXECUTE_CODE_STORAGE_KEY, allowed ? "1" : "0");
-        parent.postMessage(
-          {
-            pluginMessage: {
-              type: "set-execute-code-allowed",
-              allowed,
-            },
-          },
-          "*"
-        );
+        setExecuteCodeAllowedUi(false);
+        if (state.peer) postPlugin({ type: "set-execute-code-allowed", peer: state.peer, allowed });
       });
 
       btnClearSnippetLog.addEventListener("click", () => {
@@ -1130,370 +1135,125 @@
       }
 
       function renderConnectionStatus() {
-        const snap = state.statusSnapshot;
-        let statusMessage;
-        let statusClass = snap.isConnected ? "connected" : "disconnected";
-
-        if (snap.mode === "info") {
-          statusClass = "info";
+        const label = state.connecting ? "status.connecting" :
+          state.connected ? "status.connected" : state.error ? "status.connectionError" : "status.disconnected";
+        connectionStatus.textContent = t(label);
+        connectionStatus.className = "status " + (state.connected ? "connected" : "disconnected");
+        if (!state.connected && !state.connecting) {
+          const cmd = document.createElement("code");
+          cmd.textContent = "npx -y --package=talk-to-figma-plus talk-to-figma-plus-socket";
+          connectionStatus.append(document.createElement("br"), t("status.relayHint"),
+            document.createElement("br"), cmd);
         }
-
-        if (snap.customHtml) {
-          statusMessage = snap.customHtml;
-        } else if (snap.mode === "connecting") {
-          statusMessage = t("status.connecting");
-          statusClass = "info";
-        } else if (snap.mode === "disconnecting") {
-          statusMessage = t("status.disconnecting");
-          statusClass = "info";
-        } else if (snap.mode === "already") {
-          statusMessage = t("status.alreadyConnected");
-          statusClass = "connected";
-        } else if (snap.mode === "error" && snap.errorText) {
-          statusMessage =
-            t("status.errorPrefix") + ": " + escapeHtml(snap.errorText);
-        } else if (snap.mode === "channel" && snap.channelName) {
-          statusMessage =
-            t("status.connectedChannel") +
-            " <strong>" +
-            escapeHtml(snap.channelName) +
-            "</strong>";
-          statusClass = "connected";
-        } else if (snap.isConnected) {
-          statusMessage = t("status.connected");
-        } else {
-          statusMessage =
-            t("status.disconnected") +
-            "<br><br>" +
-            t("status.relayHint") +
-            "<br><code>npx talk-to-figma-plus-socket</code>";
-        }
-
-        connectionStatus.innerHTML = statusMessage;
-        connectionStatus.className = "status " + statusClass;
-
         refreshConnectButton();
-        portInput.disabled = state.connected;
-
-        const mcpConfig = document.getElementById("mcp-config");
-        mcpConfig.classList.toggle("hidden", !state.connected);
-
-        if (state.connected && state.channel) {
-          channelContainer.classList.remove("hidden");
-          channelInput.value = state.channel;
-        } else {
-          channelContainer.classList.add("hidden");
-          channelInput.value = "";
-        }
-
-        if (state.connected) {
-          updateMcpConfig();
-        }
+        connectButton.disabled = state.connecting;
+        portInput.disabled = state.connecting || state.connected;
+        document.getElementById("mcp-config").classList.toggle("hidden", !state.connected);
+        channelContainer.classList.toggle("hidden", !state.connected);
+        channelInput.value = state.channel || "";
+        approval.classList.toggle("hidden", !state.pending);
+        agentStatus.classList.toggle("hidden", !state.connected || !!state.pending);
+        agentStatus.textContent = state.peer ? t("connection.approved") : t("connection.waiting");
+        executeCodeCheckbox.disabled = !state.peer;
+        if (state.connected) updateMcpConfig();
       }
 
-      function escapeHtml(str) {
-        return String(str)
-          .replace(/&/g, "&amp;")
-          .replace(/</g, "&lt;")
-          .replace(/>/g, "&gt;")
-          .replace(/"/g, "&quot;");
-      }
-
-      function updateConnectionStatus(isConnected, message) {
-        state.connected = isConnected;
-        const snap = state.statusSnapshot;
-        snap.isConnected = isConnected;
-
-        if (message === "Connecting...") {
-          snap.mode = "connecting";
-          snap.customHtml = null;
-        } else if (message === "Disconnecting...") {
-          snap.mode = "disconnecting";
-          snap.customHtml = null;
-        } else if (message === "Already connected to server") {
-          snap.mode = "already";
-          snap.customHtml = null;
-        } else if (message === "Disconnected from server") {
-          snap.mode = "disconnected";
-          snap.customHtml = null;
-          snap.channelName = null;
-        } else if (message === "Connection error") {
-          snap.mode = "error";
-          snap.errorText = t("status.connectionError");
-          snap.customHtml = null;
-        } else if (
-          typeof message === "string" &&
-          message.indexOf("Connection error:") === 0
-        ) {
-          snap.mode = "error";
-          snap.errorText = message.replace(/^Connection error:\s*/, "");
-          snap.customHtml = null;
-        } else if (typeof message === "string" && message.indexOf("Error:") === 0) {
-          snap.mode = "error";
-          snap.errorText = message.replace(/^Error:\s*/, "");
-          snap.customHtml = null;
-        } else if (
-          typeof message === "string" &&
-          message.indexOf("Connected to server in channel:") !== -1
-        ) {
-          const match = message.match(/channel:\s*<strong>([^<]+)<\/strong>/i);
-          snap.channelName = match ? match[1] : state.channel;
-          snap.mode = "channel";
-          snap.customHtml = null;
-        } else if (typeof message === "string" && message.length > 0) {
-          snap.customHtml = message;
-          snap.mode = isConnected ? "custom-connected" : "custom";
-        } else if (!message) {
-          snap.mode = isConnected ? "connected" : "disconnected";
-          snap.customHtml = null;
-        }
-
+      function setPeer(peer) {
+        state.peer = peer;
+        state.commands.clear();
+        state.pending = null;
+        state.approved = null;
+        setExecuteCodeAllowedUi(false);
+        postPlugin({ type: "peer-changed", peer });
+        resetProgressUI();
         renderConnectionStatus();
       }
 
-      async function connectToServer(port) {
+      function decide(allow) {
+        if (!state.pending || !state.connected) return;
+        const requestId = state.pending;
+        state.approved = allow ? requestId : null;
+        state.pending = null;
+        state.socket.send(JSON.stringify({ type: "approval", requestId, allow }));
+        renderConnectionStatus();
+      }
+      accept.addEventListener("click", () => decide(true));
+      decline.addEventListener("click", () => decide(false));
+
+      function disconnectFromServer(error = false) {
+        const socket = state.socket;
+        state.socket = null;
+        state.channel = null;
+        state.connected = state.connecting = false;
+        state.error = error;
+        setPeer(null);
+        if (socket) socket.close();
+      }
+
+      function connectToServer(port) {
+        if (state.socket) return;
+        state.connecting = true;
+        state.error = false;
+        renderConnectionStatus();
         try {
-          if (state.connected && state.socket) {
-            updateConnectionStatus(true, "Already connected to server");
-            return;
-          }
-
-          state.serverPort = port;
-          const wsUrl = `ws://localhost:${port}`;
-
-          state.socket = new WebSocket(wsUrl);
-
-          state.socket.onopen = () => {
-            const channelName = generateChannelName();
-            console.log("Joining channel:", channelName);
-            state.channel = channelName;
-
-            state.socket.send(
-              JSON.stringify({
-                type: "join",
-                channel: channelName.trim(),
-              })
-            );
+          const socket = new WebSocket("ws://127.0.0.1:" + port);
+          state.socket = socket;
+          const timer = setTimeout(() => {
+            if (state.socket === socket && !state.connected) disconnectFromServer(true);
+          }, 5000);
+          socket.onopen = () => {
+            if (state.socket === socket) socket.send(JSON.stringify({ type: "register" }));
           };
-
-          state.socket.onmessage = (event) => {
+          socket.onmessage = event => {
+            if (state.socket !== socket) return;
             try {
               const data = JSON.parse(event.data);
-              console.log("Received message:", data);
-
-              if (data.type === "system") {
-                if (data.message && data.message.result) {
-                  state.connected = true;
-                  const channelName = data.channel;
-                  state.channel = channelName;
-                  updateConnectionStatus(
-                    true,
-                    `Connected to server in channel: <strong>${channelName}</strong>`
-                  );
-                  analytics.track("channel_join", {
-                    port: state.serverPort,
-                    channel: channelName,
-                  });
-
-                  parent.postMessage(
-                    {
-                      pluginMessage: {
-                        type: "notify",
-                        message: `Connected to Cursor MCP server on port ${port} in channel: ${channelName}`,
-                      },
-                    },
-                    "*"
-                  );
-                }
-              } else if (data.type === "error") {
-                console.error("Error:", data.message);
-                updateConnectionStatus(false, `Error: ${data.message}`);
-                state.socket.close();
-              }
-
-              handleSocketMessage(data);
-            } catch (error) {
-              console.error("Error parsing message:", error);
+              if (data.type === "registered" && data.protocol === 2 && !state.connected) {
+                clearTimeout(timer);
+                state.connected = true;
+                state.connecting = false;
+                state.channel = data.channel;
+                renderConnectionStatus();
+              } else if (state.connected) handleSocketMessage(data);
+            } catch {
+              disconnectFromServer(true);
             }
           };
-
-          state.socket.onclose = () => {
-            state.connected = false;
-            state.socket = null;
-            state.channel = null;
-            updateConnectionStatus(false, "Disconnected from server");
+          socket.onclose = socket.onerror = () => {
+            clearTimeout(timer);
+            if (state.socket === socket) disconnectFromServer(true);
           };
-
-          state.socket.onerror = (error) => {
-            console.error("WebSocket error:", error);
-            updateConnectionStatus(false, "Connection error");
-            state.connected = false;
-            state.socket = null;
-          };
-        } catch (error) {
-          console.error("Connection error:", error);
-          updateConnectionStatus(
-            false,
-            `Connection error: ${error.message || "Unknown error"}`
-          );
+        } catch {
+          disconnectFromServer(true);
         }
       }
 
-      function disconnectFromServer() {
-        if (state.socket) {
-          state.socket.close();
-          state.socket = null;
-          state.connected = false;
-          state.channel = null;
-          updateConnectionStatus(false, "Disconnected from server");
+      function handleSocketMessage(data) {
+        if (data.type === "approval-request" && !state.peer) {
+          state.pending = data.requestId;
+          document.getElementById("tab-connection").click();
+          renderConnectionStatus();
+        } else if (data.type === "approval-ended" && state.pending === data.requestId) {
+          state.pending = null;
+          renderConnectionStatus();
+        } else if (data.type === "agent-joined" && state.approved && data.requestId === state.approved) {
+          setPeer(data.requestId);
+        } else if (data.type === "agent-left") {
+          setPeer(null);
+        } else if (data.type === "broadcast" && data.channel === state.channel && state.peer) {
+          const { id, command, params } = data.message;
+          if (!id || !command || state.commands.has(id)) return;
+          state.commands.add(id);
+          postPlugin({ type: "execute-command", peer: state.peer, id, command, params });
         }
       }
 
-      async function handleSocketMessage(payload) {
-        const data = payload.message;
-        console.log("handleSocketMessage", data);
-
-        if (data.id && state.pendingRequests.has(data.id)) {
-          const { resolve, reject } = state.pendingRequests.get(data.id);
-          state.pendingRequests.delete(data.id);
-
-          if (data.error) {
-            reject(new Error(data.error));
-          } else {
-            resolve(data.result);
-          }
-          return;
-        }
-
-        if (data.command) {
-          try {
-            state.activeRequestId = data.id;
-            state.commandTracking.set(data.id, {
-              command: data.command,
-              startedAt: Date.now(),
-            });
-
-            parent.postMessage(
-              {
-                pluginMessage: {
-                  type: "execute-command",
-                  id: data.id,
-                  command: data.command,
-                  params: data.params,
-                },
-              },
-              "*"
-            );
-          } catch (error) {
-            sendErrorResponse(
-              data.id,
-              error.message || "Error executing command"
-            );
-          }
-        }
-      }
-
-      function trackCommandResult(id, success, errorMessage) {
-        const meta = state.commandTracking.get(id);
-        if (!meta) return;
-        state.commandTracking.delete(id);
-        const params = {
-          command_name: String(meta.command || "unknown"),
-          success: success ? 1 : 0,
-          duration_ms: Date.now() - meta.startedAt,
-        };
-        if (!success && errorMessage) {
-          params.error_message = String(errorMessage).slice(0, 100);
-        }
-        analytics.track("command_executed", params);
-      }
-
-      async function sendCommand(command, params) {
-        return new Promise((resolve, reject) => {
-          if (!state.connected || !state.socket) {
-            reject(new Error("Not connected to server"));
-            return;
-          }
-
-          const id = generateId();
-          state.pendingRequests.set(id, { resolve, reject });
-
-          state.socket.send(
-            JSON.stringify({
-              id,
-              type: "message",
-              channel: state.channel,
-              message: {
-                id,
-                command,
-                params,
-              },
-            })
-          );
-
-          setTimeout(() => {
-            if (state.pendingRequests.has(id)) {
-              state.pendingRequests.delete(id);
-              reject(new Error("Request timed out"));
-            }
-          }, 30000);
-        });
-      }
-
-      function sendSuccessResponse(id, result) {
-        if (!state.connected || !state.socket) {
-          console.error("Cannot send response: socket not connected");
-          return;
-        }
-
-        state.socket.send(
-          JSON.stringify({
-            id,
-            type: "message",
-            channel: state.channel,
-            message: {
-              id,
-              result,
-            },
-          })
-        );
-      }
-
-      function sendErrorResponse(id, errorMessage) {
-        if (!state.connected || !state.socket) {
-          console.error("Cannot send error response: socket not connected");
-          return;
-        }
-
-        state.socket.send(
-          JSON.stringify({
-            id,
-            type: "message",
-            channel: state.channel,
-            message: {
-              id,
-              error: errorMessage,
-              result: {},
-            },
-          })
-        );
-      }
-
-      function generateId() {
-        return (
-          Date.now().toString(36) + Math.random().toString(36).substr(2, 5)
-        );
-      }
-
-      function generateChannelName() {
-        const characters = "abcdefghijklmnopqrstuvwxyz0123456789";
-        let result = "";
-        for (let i = 0; i < 8; i++) {
-          result += characters.charAt(
-            Math.floor(Math.random() * characters.length)
-          );
-        }
-        return result;
+      function sendResponse(message) {
+        const id = message.id;
+        if (!state.peer || !state.commands.delete(id)) return;
+        const reply = message.type === "command-error" ? { id, error: message.error } :
+          { id, result: message.result === undefined ? null : message.result };
+        state.socket.send(JSON.stringify({ type: "message", channel: state.channel, id, message: reply }));
       }
 
       tabs.forEach((tab) => {
@@ -1511,11 +1271,9 @@
 
       connectButton.addEventListener("click", () => {
         if (state.connected) {
-          updateConnectionStatus(false, "Disconnecting...");
           disconnectFromServer();
         } else {
           const port = parseInt(portInput.value, 10) || 3055;
-          updateConnectionStatus(false, "Connecting...");
           connectToServer(port);
         }
       });
@@ -1567,9 +1325,8 @@
           return;
         }
 
-        console.log("Sending progress update to server:", progressData);
-
-        const requestId = state.activeRequestId || progressData.commandId;
+        const requestId = progressData.commandId;
+        if (!state.commands.has(requestId)) return;
         state.socket.send(
           JSON.stringify({
             id: requestId,
@@ -1594,35 +1351,31 @@
       }
 
       window.onmessage = (event) => {
-        const message = event.data.pluginMessage;
+        if (event.source && event.source !== parent) return;
+        const message = event.data && event.data.pluginMessage;
         if (!message) return;
 
-        console.log("Received message from plugin:", message);
-
         switch (message.type) {
-          case "connection-status":
-            updateConnectionStatus(message.connected, message.message);
+          case "language":
+            if (!languageChanged) setLanguage(message.language);
             break;
           case "auto-connect":
-            connectButton.click();
+            if (!state.socket) connectButton.click();
             break;
           case "auto-disconnect":
-            connectButton.click();
+            disconnectFromServer();
             break;
           case "command-result":
-            sendSuccessResponse(message.id, message.result);
-            trackCommandResult(message.id, true);
-            break;
           case "command-error":
-            sendErrorResponse(message.id, message.error);
-            trackCommandResult(message.id, false, message.error);
+            sendResponse(message);
             break;
           case "command_progress":
+            if (!state.commands.has(message.commandId)) return;
             updateProgressUI(message);
             sendProgressUpdateToServer(message);
             break;
           case "plus-settings":
-            if (typeof message.executeCodeAllowed === "boolean") {
+            if (message.peer === state.peer && typeof message.executeCodeAllowed === "boolean") {
               setExecuteCodeAllowedUi(message.executeCodeAllowed);
             }
             break;
@@ -1657,7 +1410,7 @@
             document.execCommand("copy");
             showCopied();
           } catch (e) {
-            console.warn("Copy failed", e);
+            console.warn("Copy failed");
           }
           document.body.removeChild(ta);
         }
@@ -1688,6 +1441,7 @@
             TalkToFigmaPlus: {
               command: "npx",
               args: ["-y", "talk-to-figma-plus"],
+              ...(portInput.value === "3055" ? {} : { env: { FIGMA_PORT: portInput.value } }),
             },
           },
         };
@@ -1702,6 +1456,7 @@
       renderSnippetLog();
       setLanguage(currentLang);
       renderConnectionStatus();
+      postPlugin({ type: "ui-ready" });
     </script>
   </body>
 </html>

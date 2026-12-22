@@ -19,7 +19,7 @@ Talk to Figma Plus connects AI agents to your open Figma or FigJam file over a l
 - `execute_code` is off until you enable it in the plugin
 - No third-party analytics in the Plus build
 
-Install the npm package `talk-to-figma-plus`, run `npx talk-to-figma-plus-socket`, connect this plugin, then call `join_channel` from your agent.
+Install the npm package `talk-to-figma-plus`, run `npx -y --package=talk-to-figma-plus talk-to-figma-plus-socket`, connect this plugin, then call `join_channel` from your agent and approve the request in the plugin.
 
 Based on the open-source cursor-talk-to-figma-mcp project (MIT).
 
@@ -41,7 +41,7 @@ Talk to Figma Plus связывает ИИ-агента с открытым фа
 - `execute_code` выключен, пока не включите в UI плагина
 - Без сторонней аналитики
 
-Пакет npm `talk-to-figma-plus`, команда `npx talk-to-figma-plus-socket`, подключите плагин, затем `join_channel` из агента.
+Пакет npm `talk-to-figma-plus`, команда `npx -y --package=talk-to-figma-plus talk-to-figma-plus-socket`, подключите плагин, затем `join_channel` из агента и подтвердите подключение в плагине.
 
 Форк MIT-проекта cursor-talk-to-figma-mcp.
 

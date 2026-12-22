@@ -27,31 +27,39 @@ var import_mcp = require("@modelcontextprotocol/sdk/server/mcp.js");
 var import_stdio = require("@modelcontextprotocol/sdk/server/stdio.js");
 var import_zod = require("zod");
 var import_ws = __toESM(require("ws"), 1);
-var import_uuid = require("uuid");
+var import_node_crypto = require("crypto");
+
+// package.json
+var version = "0.4.2";
+
+// src/talk_to_figma_mcp/server.ts
 var import_promises = require("fs/promises");
+function toolError(action, error) {
+  const detail = error instanceof Error ? error.message : String(error);
+  return { isError: true, content: [{ type: "text", text: action + ": " + detail }] };
+}
 var logger = {
   info: (message) => process.stderr.write(`[INFO] ${message}
-`),
-  debug: (message) => process.stderr.write(`[DEBUG] ${message}
 `),
   warn: (message) => process.stderr.write(`[WARN] ${message}
 `),
   error: (message) => process.stderr.write(`[ERROR] ${message}
-`),
-  log: (message) => process.stderr.write(`[LOG] ${message}
 `)
 };
 var ws = null;
 var pendingRequests = /* @__PURE__ */ new Map();
 var currentChannel = null;
+var joining = false;
+var shuttingDown = false;
 var server = new import_mcp.McpServer({
   name: "TalkToFigmaPlus",
-  version: "0.4.0"
+  version
 });
 var args = process.argv.slice(2);
 var serverArg = args.find((arg) => arg.startsWith("--server="));
-var serverUrl = serverArg ? serverArg.split("=")[1] : "localhost";
-var WS_URL = serverUrl === "localhost" ? `ws://${serverUrl}` : `wss://${serverUrl}`;
+var serverUrl = serverArg?.slice("--server=".length) || "localhost";
+var port = Number(process.env.FIGMA_PORT || process.env.PORT || 3055);
+var WS_URL = ["localhost", "127.0.0.1"].includes(serverUrl) ? `ws://127.0.0.1:${port}` : `wss://${serverUrl}`;
 server.tool(
   "get_document_info",
   "Get detailed information about the current Figma document",
@@ -68,14 +76,7 @@ server.tool(
         ]
       };
     } catch (error) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Error getting document info: ${error instanceof Error ? error.message : String(error)}`
-          }
-        ]
-      };
+      return toolError("Error getting document info", error);
     }
   }
 );
@@ -95,14 +96,7 @@ server.tool(
         ]
       };
     } catch (error) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Error getting selection: ${error instanceof Error ? error.message : String(error)}`
-          }
-        ]
-      };
+      return toolError("Error getting selection", error);
     }
   }
 );
@@ -122,14 +116,7 @@ server.tool(
         ]
       };
     } catch (error) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Error getting node info: ${error instanceof Error ? error.message : String(error)}`
-          }
-        ]
-      };
+      return toolError("Error getting node info", error);
     }
   }
 );
@@ -146,97 +133,15 @@ server.tool(
         content: [
           {
             type: "text",
-            text: JSON.stringify(filterFigmaNode(result))
+            text: JSON.stringify(result)
           }
         ]
       };
     } catch (error) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Error getting node info: ${error instanceof Error ? error.message : String(error)}`
-          }
-        ]
-      };
+      return toolError("Error getting node info", error);
     }
   }
 );
-function rgbaToHex(color) {
-  if (color.startsWith("#")) {
-    return color;
-  }
-  const r = Math.round(color.r * 255);
-  const g = Math.round(color.g * 255);
-  const b = Math.round(color.b * 255);
-  const a = Math.round(color.a * 255);
-  return `#${r.toString(16).padStart(2, "0")}${g.toString(16).padStart(2, "0")}${b.toString(16).padStart(2, "0")}${a === 255 ? "" : a.toString(16).padStart(2, "0")}`;
-}
-function filterFigmaNode(node) {
-  if (node.type === "VECTOR") {
-    return null;
-  }
-  const filtered = {
-    id: node.id,
-    name: node.name,
-    type: node.type
-  };
-  if (node.fills && node.fills.length > 0) {
-    filtered.fills = node.fills.map((fill) => {
-      const processedFill = { ...fill };
-      delete processedFill.boundVariables;
-      delete processedFill.imageRef;
-      if (processedFill.gradientStops) {
-        processedFill.gradientStops = processedFill.gradientStops.map((stop) => {
-          const processedStop = { ...stop };
-          if (processedStop.color) {
-            processedStop.color = rgbaToHex(processedStop.color);
-          }
-          delete processedStop.boundVariables;
-          return processedStop;
-        });
-      }
-      if (processedFill.color) {
-        processedFill.color = rgbaToHex(processedFill.color);
-      }
-      return processedFill;
-    });
-  }
-  if (node.strokes && node.strokes.length > 0) {
-    filtered.strokes = node.strokes.map((stroke) => {
-      const processedStroke = { ...stroke };
-      delete processedStroke.boundVariables;
-      if (processedStroke.color) {
-        processedStroke.color = rgbaToHex(processedStroke.color);
-      }
-      return processedStroke;
-    });
-  }
-  if (node.cornerRadius !== void 0) {
-    filtered.cornerRadius = node.cornerRadius;
-  }
-  if (node.absoluteBoundingBox) {
-    filtered.absoluteBoundingBox = node.absoluteBoundingBox;
-  }
-  if (node.characters) {
-    filtered.characters = node.characters;
-  }
-  if (node.style) {
-    filtered.style = {
-      fontFamily: node.style.fontFamily,
-      fontStyle: node.style.fontStyle,
-      fontWeight: node.style.fontWeight,
-      fontSize: node.style.fontSize,
-      textAlignHorizontal: node.style.textAlignHorizontal,
-      letterSpacing: node.style.letterSpacing,
-      lineHeightPx: node.style.lineHeightPx
-    };
-  }
-  if (node.children) {
-    filtered.children = node.children.map((child) => filterFigmaNode(child)).filter((child) => child !== null);
-  }
-  return filtered;
-}
 server.tool(
   "get_nodes_info",
   "Get detailed information about multiple nodes in Figma",
@@ -255,19 +160,12 @@ server.tool(
         content: [
           {
             type: "text",
-            text: JSON.stringify(results.map((result) => filterFigmaNode(result.info)))
+            text: JSON.stringify(results.map((result) => result.info))
           }
         ]
       };
     } catch (error) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Error getting nodes info: ${error instanceof Error ? error.message : String(error)}`
-          }
-        ]
-      };
+      return toolError("Error getting nodes info", error);
     }
   }
 );
@@ -301,14 +199,7 @@ server.tool(
         ]
       };
     } catch (error) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Error creating rectangle: ${error instanceof Error ? error.message : String(error)}`
-          }
-        ]
-      };
+      return toolError("Error creating rectangle", error);
     }
   }
 );
@@ -402,14 +293,7 @@ server.tool(
         ]
       };
     } catch (error) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Error creating frame: ${error instanceof Error ? error.message : String(error)}`
-          }
-        ]
-      };
+      return toolError("Error creating frame", error);
     }
   }
 );
@@ -453,14 +337,7 @@ server.tool(
         ]
       };
     } catch (error) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Error creating text: ${error instanceof Error ? error.message : String(error)}`
-          }
-        ]
-      };
+      return toolError("Error creating text", error);
     }
   }
 );
@@ -490,14 +367,7 @@ server.tool(
         ]
       };
     } catch (error) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Error setting fill color: ${error instanceof Error ? error.message : String(error)}`
-          }
-        ]
-      };
+      return toolError("Error setting fill color", error);
     }
   }
 );
@@ -529,14 +399,7 @@ server.tool(
         ]
       };
     } catch (error) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Error setting stroke color: ${error instanceof Error ? error.message : String(error)}`
-          }
-        ]
-      };
+      return toolError("Error setting stroke color", error);
     }
   }
 );
@@ -561,14 +424,7 @@ server.tool(
         ]
       };
     } catch (error) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Error moving node: ${error instanceof Error ? error.message : String(error)}`
-          }
-        ]
-      };
+      return toolError("Error moving node", error);
     }
   }
 );
@@ -593,14 +449,7 @@ server.tool(
         ]
       };
     } catch (error) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Error cloning node: ${error instanceof Error ? error.message : String(error)}`
-          }
-        ]
-      };
+      return toolError("Error cloning node", error);
     }
   }
 );
@@ -629,14 +478,7 @@ server.tool(
         ]
       };
     } catch (error) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Error resizing node: ${error instanceof Error ? error.message : String(error)}`
-          }
-        ]
-      };
+      return toolError("Error resizing node", error);
     }
   }
 );
@@ -658,14 +500,7 @@ server.tool(
         ]
       };
     } catch (error) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Error deleting node: ${error instanceof Error ? error.message : String(error)}`
-          }
-        ]
-      };
+      return toolError("Error deleting node", error);
     }
   }
 );
@@ -679,6 +514,7 @@ server.tool(
     try {
       const result = await sendCommandToFigma("delete_multiple_nodes", { nodeIds });
       return {
+        isError: result.nodesFailed > 0,
         content: [
           {
             type: "text",
@@ -687,14 +523,7 @@ server.tool(
         ]
       };
     } catch (error) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Error deleting multiple nodes: ${error instanceof Error ? error.message : String(error)}`
-          }
-        ]
-      };
+      return toolError("Error deleting multiple nodes", error);
     }
   }
 );
@@ -724,14 +553,7 @@ server.tool(
         ]
       };
     } catch (error) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Error exporting node as image: ${error instanceof Error ? error.message : String(error)}`
-          }
-        ]
-      };
+      return toolError("Error exporting node as image", error);
     }
   }
 );
@@ -758,14 +580,7 @@ server.tool(
         ]
       };
     } catch (error) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Error setting text content: ${error instanceof Error ? error.message : String(error)}`
-          }
-        ]
-      };
+      return toolError("Error setting text content", error);
     }
   }
 );
@@ -785,14 +600,7 @@ server.tool(
         ]
       };
     } catch (error) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Error getting styles: ${error instanceof Error ? error.message : String(error)}`
-          }
-        ]
-      };
+      return toolError("Error getting styles", error);
     }
   }
 );
@@ -812,14 +620,7 @@ server.tool(
         ]
       };
     } catch (error) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Error getting local components: ${error instanceof Error ? error.message : String(error)}`
-          }
-        ]
-      };
+      return toolError("Error getting local components", error);
     }
   }
 );
@@ -845,14 +646,7 @@ server.tool(
         ]
       };
     } catch (error) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Error getting annotations: ${error instanceof Error ? error.message : String(error)}`
-          }
-        ]
-      };
+      return toolError("Error getting annotations", error);
     }
   }
 );
@@ -886,14 +680,7 @@ server.tool(
         ]
       };
     } catch (error) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Error setting annotation: ${error instanceof Error ? error.message : String(error)}`
-          }
-        ]
-      };
+      return toolError("Error setting annotation", error);
     }
   }
 );
@@ -956,6 +743,7 @@ ${failedResults.map(
         ).join("\n")}`;
       }
       return {
+        isError: !success || failedResults.length > 0,
         content: [
           initialStatus,
           {
@@ -965,14 +753,7 @@ ${failedResults.map(
         ]
       };
     } catch (error) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Error setting multiple annotations: ${error instanceof Error ? error.message : String(error)}`
-          }
-        ]
-      };
+      return toolError("Error setting multiple annotations", error);
     }
   }
 );
@@ -1005,14 +786,7 @@ server.tool(
         ]
       };
     } catch (error) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Error creating component instance: ${error instanceof Error ? error.message : String(error)}`
-          }
-        ]
-      };
+      return toolError("Error creating component instance", error);
     }
   }
 );
@@ -1029,6 +803,7 @@ server.tool(
       });
       const typedResult = result;
       return {
+        isError: !typedResult.success,
         content: [
           {
             type: "text",
@@ -1037,14 +812,7 @@ server.tool(
         ]
       };
     } catch (error) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Error copying instance overrides: ${error instanceof Error ? error.message : String(error)}`
-          }
-        ]
-      };
+      return toolError("Error copying instance overrides", error);
     }
   }
 );
@@ -1065,6 +833,7 @@ server.tool(
       if (typedResult.success) {
         const successCount = typedResult.results?.filter((r) => r.success).length || 0;
         return {
+          isError: typedResult.results?.some((r) => !r.success) ?? false,
           content: [
             {
               type: "text",
@@ -1074,6 +843,7 @@ server.tool(
         };
       } else {
         return {
+          isError: true,
           content: [
             {
               type: "text",
@@ -1083,14 +853,7 @@ server.tool(
         };
       }
     } catch (error) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Error setting instance overrides: ${error instanceof Error ? error.message : String(error)}`
-          }
-        ]
-      };
+      return toolError("Error setting instance overrides", error);
     }
   }
 );
@@ -1121,14 +884,7 @@ server.tool(
         ]
       };
     } catch (error) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Error setting corner radius: ${error instanceof Error ? error.message : String(error)}`
-          }
-        ]
-      };
+      return toolError("Error setting corner radius", error);
     }
   }
 );
@@ -1291,14 +1047,7 @@ server.tool(
         ]
       };
     } catch (error) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Error scanning text nodes: ${error instanceof Error ? error.message : String(error)}`
-          }
-        ]
-      };
+      return toolError("Error scanning text nodes", error);
     }
   }
 );
@@ -1346,14 +1095,7 @@ server.tool(
         ]
       };
     } catch (error) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Error scanning nodes by types: ${error instanceof Error ? error.message : String(error)}`
-          }
-        ]
-      };
+      return toolError("Error scanning nodes by types", error);
     }
   }
 );
@@ -1543,6 +1285,7 @@ ${failedResults.map(
         ).join("\n")}`;
       }
       return {
+        isError: !success || failedResults.length > 0,
         content: [
           initialStatus,
           {
@@ -1552,14 +1295,7 @@ ${failedResults.map(
         ]
       };
     } catch (error) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Error setting multiple text contents: ${error instanceof Error ? error.message : String(error)}`
-          }
-        ]
-      };
+      return toolError("Error setting multiple text contents", error);
     }
   }
 );
@@ -1797,14 +1533,7 @@ server.tool(
         ]
       };
     } catch (error) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Error setting layout mode: ${error instanceof Error ? error.message : String(error)}`
-          }
-        ]
-      };
+      return toolError("Error setting layout mode", error);
     }
   }
 );
@@ -1843,14 +1572,7 @@ server.tool(
         ]
       };
     } catch (error) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Error setting padding: ${error instanceof Error ? error.message : String(error)}`
-          }
-        ]
-      };
+      return toolError("Error setting padding", error);
     }
   }
 );
@@ -1883,14 +1605,7 @@ server.tool(
         ]
       };
     } catch (error) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Error setting axis alignment: ${error instanceof Error ? error.message : String(error)}`
-          }
-        ]
-      };
+      return toolError("Error setting axis alignment", error);
     }
   }
 );
@@ -1923,14 +1638,7 @@ server.tool(
         ]
       };
     } catch (error) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Error setting layout sizing: ${error instanceof Error ? error.message : String(error)}`
-          }
-        ]
-      };
+      return toolError("Error setting layout sizing", error);
     }
   }
 );
@@ -1961,14 +1669,7 @@ server.tool(
         ]
       };
     } catch (error) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Error setting spacing: ${error instanceof Error ? error.message : String(error)}`
-          }
-        ]
-      };
+      return toolError("Error setting spacing", error);
     }
   }
 );
@@ -1998,14 +1699,7 @@ server.tool(
         }
       };
     } catch (error) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Error getting reactions: ${error instanceof Error ? error.message : String(error)}`
-          }
-        ]
-      };
+      return toolError("Error getting reactions", error);
     }
   }
 );
@@ -2029,14 +1723,7 @@ server.tool(
         ]
       };
     } catch (error) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Error setting default connector: ${error instanceof Error ? error.message : String(error)}`
-          }
-        ]
-      };
+      return toolError("Error setting default connector", error);
     }
   }
 );
@@ -2054,6 +1741,7 @@ server.tool(
     try {
       if (!connections || connections.length === 0) {
         return {
+          isError: true,
           content: [
             {
               type: "text",
@@ -2065,23 +1753,18 @@ server.tool(
       const result = await sendCommandToFigma("create_connections", {
         connections
       });
+      const failed = result.connections.filter((entry) => entry.error).length;
       return {
+        isError: failed > 0,
         content: [
           {
             type: "text",
-            text: `Created ${connections.length} connections: ${JSON.stringify(result)}`
+            text: `Created ${connections.length - failed} connections: ${JSON.stringify(result)}`
           }
         ]
       };
     } catch (error) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Error creating connections: ${error instanceof Error ? error.message : String(error)}`
-          }
-        ]
-      };
+      return toolError("Error creating connections", error);
     }
   }
 );
@@ -2104,14 +1787,7 @@ server.tool(
         ]
       };
     } catch (error) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Error setting focus: ${error instanceof Error ? error.message : String(error)}`
-          }
-        ]
-      };
+      return toolError("Error setting focus", error);
     }
   }
 );
@@ -2134,14 +1810,7 @@ server.tool(
         ]
       };
     } catch (error) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Error setting selections: ${error instanceof Error ? error.message : String(error)}`
-          }
-        ]
-      };
+      return toolError("Error setting selections", error);
     }
   }
 );
@@ -2227,147 +1896,120 @@ This detailed process ensures you correctly interpret the reaction data, prepare
     };
   }
 );
-function connectToFigma(port = 3055) {
-  if (ws && ws.readyState === import_ws.default.OPEN) {
-    logger.info("Already connected to Figma");
-    return;
+function rejectPending(reason, channel) {
+  for (const [id, request] of pendingRequests) {
+    if (channel && request.channel !== channel) continue;
+    clearTimeout(request.timeout);
+    pendingRequests.delete(id);
+    request.reject(new Error(reason));
   }
-  const wsUrl = serverUrl === "localhost" ? `${WS_URL}:${port}` : WS_URL;
-  logger.info(`Connecting to Figma socket server at ${wsUrl}...`);
-  ws = new import_ws.default(wsUrl);
-  ws.on("open", () => {
-    logger.info("Connected to Figma socket server");
-    currentChannel = null;
-  });
-  ws.on("message", (data) => {
+}
+function connectToFigma() {
+  if (ws && (ws.readyState === import_ws.default.OPEN || ws.readyState === import_ws.default.CONNECTING)) return;
+  const socket = new import_ws.default(WS_URL);
+  ws = socket;
+  socket.on("open", () => logger.info("Connected to Figma socket server"));
+  socket.on("message", (data) => {
+    if (ws !== socket) return;
     try {
-      const json = JSON.parse(data);
-      if (json.type === "progress_update") {
-        const progressData = json.message.data;
-        const requestId = json.id || "";
-        if (requestId && pendingRequests.has(requestId)) {
-          const request = pendingRequests.get(requestId);
-          request.lastActivity = Date.now();
-          clearTimeout(request.timeout);
-          request.timeout = setTimeout(() => {
-            if (pendingRequests.has(requestId)) {
-              logger.error(`Request ${requestId} timed out after extended period of inactivity`);
-              pendingRequests.delete(requestId);
-              request.reject(new Error("Request to Figma timed out"));
-            }
-          }, 6e4);
-          logger.info(`Progress update for ${progressData.commandType}: ${progressData.progress}% - ${progressData.message}`);
-          if (progressData.status === "completed" && progressData.progress === 100) {
-            logger.info(`Operation ${progressData.commandType} completed, waiting for final result`);
-          }
-        }
+      const packet = JSON.parse(data.toString());
+      if (packet?.type === "plugin-left" && currentChannel && packet.channel === currentChannel) {
+        rejectPending("The plugin disconnected.", currentChannel);
+        currentChannel = null;
         return;
       }
-      const myResponse = json.message;
-      logger.debug(`Received message: ${JSON.stringify(myResponse)}`);
-      logger.log("myResponse" + JSON.stringify(myResponse));
-      if (myResponse.id && pendingRequests.has(myResponse.id) && myResponse.result) {
-        const request = pendingRequests.get(myResponse.id);
+      const message = packet?.message;
+      if (!message || typeof message.id !== "string") return;
+      const request = pendingRequests.get(message.id);
+      if (!request || packet.channel && request.channel !== packet.channel) return;
+      if (packet.type === "progress_update") {
         clearTimeout(request.timeout);
-        if (myResponse.error) {
-          logger.error(`Error from Figma: ${myResponse.error}`);
-          request.reject(new Error(myResponse.error));
-        } else {
-          if (myResponse.result) {
-            request.resolve(myResponse.result);
-          }
-        }
-        pendingRequests.delete(myResponse.id);
-      } else {
-        logger.info(`Received broadcast message: ${JSON.stringify(myResponse)}`);
+        request.timeout = setTimeout(request.expire, 6e4);
+        return;
       }
-    } catch (error) {
-      logger.error(`Error parsing message: ${error instanceof Error ? error.message : String(error)}`);
-    }
-  });
-  ws.on("error", (error) => {
-    logger.error(`Socket error: ${error}`);
-  });
-  ws.on("close", () => {
-    logger.info("Disconnected from Figma socket server");
-    ws = null;
-    for (const [id, request] of pendingRequests.entries()) {
+      const failed = Object.hasOwn(message, "error");
+      if (!failed && !Object.hasOwn(message, "result")) return;
+      pendingRequests.delete(message.id);
       clearTimeout(request.timeout);
-      request.reject(new Error("Connection closed"));
-      pendingRequests.delete(id);
+      logger.info(request.command + " " + (failed ? "failed" : "completed") + " in " + (Date.now() - request.started) + "ms");
+      if (failed) {
+        request.reject(new Error(String(message.error)));
+      } else if (message.result?.success === false && !Array.isArray(message.result.results)) {
+        request.reject(new Error(message.result.error || message.result.message || "Figma rejected the operation."));
+      } else if (request.command === "join" && packet.protocol !== 2) {
+        request.reject(new Error("Update the relay and plugin to Talk to Figma Plus 0.4.2 or later."));
+      } else {
+        request.resolve(message.result);
+      }
+    } catch {
+      logger.warn("Dropped invalid relay packet.");
     }
-    logger.info("Attempting to reconnect in 2 seconds...");
-    setTimeout(() => connectToFigma(port), 2e3);
+  });
+  socket.on("error", () => logger.warn("Cannot reach the WebSocket relay."));
+  socket.on("close", () => {
+    if (ws !== socket) return;
+    ws = null;
+    currentChannel = null;
+    rejectPending("Relay connection closed.");
+    if (!shuttingDown) setTimeout(connectToFigma, 2e3).unref();
   });
 }
-async function joinChannel(channelName) {
-  if (!ws || ws.readyState !== import_ws.default.OPEN) {
-    throw new Error("Not connected to Figma");
-  }
+async function joinChannel(channel) {
+  if (!channel.trim()) throw new Error("Copy a channel name from the plugin.");
+  if (joining) throw new Error("A join is already pending. Check the Figma plugin.");
+  joining = true;
   try {
-    await sendCommandToFigma("join", { channel: channelName });
-    currentChannel = channelName;
-    logger.info(`Joined channel: ${channelName}`);
-  } catch (error) {
-    logger.error(`Failed to join channel: ${error instanceof Error ? error.message : String(error)}`);
-    throw error;
+    await sendCommandToFigma("join", { channel }, 5e4);
+    if (currentChannel && currentChannel !== channel) {
+      rejectPending("Switched Figma channel.", currentChannel);
+    }
+    currentChannel = channel;
+  } finally {
+    joining = false;
   }
 }
-function sendCommandToFigma(command, params = {}, timeoutMs = 3e4) {
+async function sendCommandToFigma(command, params = {}, timeoutMs = 3e4) {
+  if (!ws || ws.readyState !== import_ws.default.OPEN) {
+    connectToFigma();
+    const socket2 = ws;
+    if (socket2?.readyState === import_ws.default.CONNECTING) {
+      await new Promise((resolve) => {
+        const done = () => {
+          clearTimeout(timer);
+          socket2.off("open", done);
+          socket2.off("close", done);
+          resolve();
+        };
+        const timer = setTimeout(done, 3e3);
+        socket2.once("open", done);
+        socket2.once("close", done);
+      });
+    }
+  }
+  if (!ws || ws.readyState !== import_ws.default.OPEN) {
+    throw new Error("Start the relay with npx -y --package=talk-to-figma-plus talk-to-figma-plus-socket or npm run socket.");
+  }
+  if (command !== "join" && joining) throw new Error("Wait for connection approval in Figma.");
+  const channel = command === "join" ? String(params.channel) : currentChannel;
+  if (!channel) throw new Error("Copy the channel from the plugin and call join_channel first.");
+  const id = (0, import_node_crypto.randomUUID)();
+  const socket = ws;
+  const packet = command === "join" ? { id, type: "join", channel } : { id, type: "message", channel, message: { id, command, params: { ...params, commandId: id } } };
+  const payload = JSON.stringify(packet);
   return new Promise((resolve, reject) => {
-    if (!ws || ws.readyState !== import_ws.default.OPEN) {
-      connectToFigma();
-      reject(
-        new Error(
-          `Talk to Figma Plus: WebSocket relay is down or unreachable. Start it with \`npx talk-to-figma-plus-socket\` or \`npm run socket\` (default ws://127.0.0.1:3055), then reopen the Figma plugin and Connect.`
-        )
-      );
-      return;
-    }
-    const requiresChannel = command !== "join";
-    if (requiresChannel && !currentChannel) {
-      reject(
-        new Error(
-          "Talk to Figma Plus: no channel joined. In the plugin UI copy the channel name, then call join_channel with that exact name before other tools."
-        )
-      );
-      return;
-    }
-    const id = (0, import_uuid.v4)();
-    const request = {
-      id,
-      type: command === "join" ? "join" : "message",
-      ...command === "join" ? { channel: params.channel } : { channel: currentChannel },
-      message: {
-        id,
-        command,
-        params: {
-          ...params,
-          commandId: id
-          // Include the command ID in params
-        }
+    const expire = () => {
+      if (pendingRequests.delete(id)) {
+        reject(new Error("Figma command " + command + " timed out. Check the plugin and channel."));
       }
     };
-    const timeout = setTimeout(() => {
-      if (pendingRequests.has(id)) {
-        pendingRequests.delete(id);
-        logger.error(`Request ${id} to Figma timed out after ${timeoutMs / 1e3} seconds`);
-        reject(
-          new Error(
-            `Talk to Figma Plus: command "${command}" timed out after ${timeoutMs / 1e3}s. Check the plugin is Connected on the same channel, the Figma file is focused, and Progress is not stuck. Wrong channel or a frozen plugin are the usual causes.`
-          )
-        );
+    const timeout = setTimeout(expire, timeoutMs);
+    pendingRequests.set(id, { resolve, reject, channel, command, timeout, expire, started: Date.now() });
+    socket.send(payload, (error) => {
+      if (error && pendingRequests.delete(id)) {
+        clearTimeout(timeout);
+        reject(new Error("Could not send command to relay."));
       }
-    }, timeoutMs);
-    pendingRequests.set(id, {
-      resolve,
-      reject,
-      timeout,
-      lastActivity: Date.now()
     });
-    logger.info(`Sending command to Figma: ${command}`);
-    logger.debug(`Request details: ${JSON.stringify(request)}`);
-    ws.send(JSON.stringify(request));
   });
 }
 server.tool(
@@ -2427,14 +2069,7 @@ server.tool(
         ]
       };
     } catch (error) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Error setting image fill: ${error instanceof Error ? error.message : String(error)}`
-          }
-        ]
-      };
+      return toolError("Error setting image fill", error);
     }
   }
 );
@@ -2458,14 +2093,7 @@ server.tool(
         ]
       };
     } catch (error) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Error renaming node: ${error instanceof Error ? error.message : String(error)}`
-          }
-        ]
-      };
+      return toolError("Error renaming node", error);
     }
   }
 );
@@ -2498,14 +2126,7 @@ server.tool(
         ]
       };
     } catch (error) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Error creating section: ${error instanceof Error ? error.message : String(error)}`
-          }
-        ]
-      };
+      return toolError("Error creating section", error);
     }
   }
 );
@@ -2538,14 +2159,7 @@ server.tool(
         ]
       };
     } catch (error) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Error setting parent: ${error instanceof Error ? error.message : String(error)}`
-          }
-        ]
-      };
+      return toolError("Error setting parent", error);
     }
   }
 );
@@ -2570,14 +2184,7 @@ server.tool(
         content: [{ type: "text", text: JSON.stringify(result) }]
       };
     } catch (error) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Error setting node props: ${error instanceof Error ? error.message : String(error)}`
-          }
-        ]
-      };
+      return toolError("Error setting node props", error);
     }
   }
 );
@@ -2595,57 +2202,29 @@ server.tool(
         content: [{ type: "text", text: JSON.stringify(result) }]
       };
     } catch (error) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Error executing code: ${error instanceof Error ? error.message : String(error)}`
-          }
-        ]
-      };
+      return toolError("Error executing code", error);
     }
   }
 );
 server.tool(
   "join_channel",
-  "Join a specific channel to communicate with Figma",
+  "Join the channel shown in Figma. Ask the user to approve the connection in the plugin.",
   {
     channel: import_zod.z.string().describe("The name of the channel to join").default("")
   },
   async ({ channel }) => {
     try {
-      if (!channel) {
-        return {
-          content: [
-            {
-              type: "text",
-              text: "Please provide a channel name to join:"
-            }
-          ],
-          followUp: {
-            tool: "join_channel",
-            description: "Join the specified channel"
-          }
-        };
-      }
-      await joinChannel(channel);
+      await joinChannel(channel.trim());
       return {
         content: [
           {
             type: "text",
-            text: `Successfully joined channel: ${channel}`
+            text: "Successfully joined the approved Figma channel."
           }
         ]
       };
     } catch (error) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Error joining channel: ${error instanceof Error ? error.message : String(error)}`
-          }
-        ]
-      };
+      return toolError("Error joining channel", error);
     }
   }
 );
@@ -2653,15 +2232,19 @@ async function main() {
   try {
     connectToFigma();
   } catch (error) {
-    logger.warn(`Could not connect to Figma initially: ${error instanceof Error ? error.message : String(error)}`);
+    logger.warn("Could not connect to Figma initially.");
     logger.warn("Will try to connect when the first command is sent");
   }
   const transport = new import_stdio.StdioServerTransport();
+  process.stdin.once("end", () => {
+    shuttingDown = true;
+    ws?.close();
+  });
   await server.connect(transport);
   logger.info("FigmaMCP server running on stdio");
 }
 main().catch((error) => {
-  logger.error(`Error starting FigmaMCP server: ${error instanceof Error ? error.message : String(error)}`);
+  logger.error("Error starting the MCP server.");
   process.exit(1);
 });
 //# sourceMappingURL=server.cjs.map

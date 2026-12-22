@@ -1,9 +1,10 @@
 {
   "mcpServers": {
     "TalkToFigmaPlus": {
-      "command": "node",
+      "command": "npx",
       "args": [
-        "E:/work/talk-to-figma-plus/dist/server.js"
+        "-y",
+        "talk-to-figma-plus"
       ]
     }
   }

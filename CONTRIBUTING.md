@@ -11,17 +11,17 @@ Thanks for helping improve **Talk to Figma Plus**, a fork of [grab/cursor-talk-t
 ## Development setup
 
 ```bash
-npm install
+npm ci
 npm run build
 npm run setup
 ```
 
 ## Testing
 
-Automated relay smoke:
+Run type checking, build, the simulated Figma and setup tests, and a two-client relay smoke test.
 
 ```bash
-npm run smoke
+npm run check
 ```
 
 Full stack (three parts + Figma):
@@ -36,10 +36,12 @@ Full stack (three parts + Figma):
 
 1. `npm run smoke` passes.
 2. Plugin Connects; channel is visible.
-3. Agent `join_channel` then `get_document_info`.
+3. Call `join_channel`, approve in the plugin, then run `get_document_info`.
 4. `set_node_props` updates a selected node.
 5. With **Allow execute_code** off, `execute_code` fails clearly.
 6. With the toggle on, `execute_code` returning `{ page: figma.currentPage.name }` works and appears in the snippet log.
+
+7. Disconnect, rejoin and verify that the switch is off. Test Figma Desktop and browser UI, fonts, range fills and vector reads.
 
 ## Code areas
 
@@ -54,7 +56,7 @@ Log MCP diagnostics to **stderr** only.
 
 ## Pull requests
 
-1. Branch from `feat/execute-code-and-node-props` (or current default).
+1. Branch from `main`.
 2. Describe what/why and paste smoke results.
 3. Do not commit secrets or RMRP-internal paths.
 

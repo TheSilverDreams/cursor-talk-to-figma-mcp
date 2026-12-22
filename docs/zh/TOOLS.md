@@ -308,7 +308,7 @@ TalkToFigma MCP 是本仓库的 stdio 服务。每个工具会校验参数，经
 
 ## 使用说明
 
-1. **先加入通道** — 启动中继（`bun socket` 或 `node src/socket-node.js`），打开插件并输入相同通道名，再在 MCP 客户端调用 `join_channel`，然后才能用其他工具。
+1. **连接** — 启动 `npm run socket`，将插件中的频道名传给 `join_channel` 并在 Figma 中批准连接。断开时会重置 `execute_code` 权限。
 2. **超时** — 多数命令默认 30 秒。插件 progress 会重置空闲计时（最长约 60 秒）。`execute_code` 默认 120 秒，可通过 `timeoutMs` 调整。
 3. **分块** — `scan_text_nodes`、`set_multiple_text_contents`、`set_multiple_annotations` 在插件内分块并可能上报进度；操作完成前请保持中继与插件连接。
 4. **颜色** — 工具参数中的颜色分量一般为 0–1 的 RGBA；`get_node_info` / `get_nodes_info` 的响应中许多颜色会转为 hex 以便阅读。

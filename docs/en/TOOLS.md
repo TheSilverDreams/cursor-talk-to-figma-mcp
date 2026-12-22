@@ -308,7 +308,7 @@ Changes the layer name.
 
 ## Operational notes
 
-1. **Channel first** — Start the relay (`bun socket` or `node src/socket-node.js`), open the plugin, enter the same channel name, then call `join_channel` from the MCP client before any other tool.
+1. **Connection** — Run `npm run socket`, copy the plugin channel into `join_channel` and approve the connection in Figma. Permission for `execute_code` resets on disconnect.
 2. **Timeouts** — Most commands use a 30 s default timeout. Plugin progress events reset an extended inactivity window (60 s). `execute_code` uses 120 s by default unless you pass `timeoutMs`.
 3. **Chunking** — `scan_text_nodes`, `set_multiple_text_contents`, and `set_multiple_annotations` split work in the plugin and may stream progress; keep the relay and plugin connected for the full run.
 4. **Colors** — Tool parameters use RGBA components in the 0–1 range unless a tool description states otherwise; `get_node_info` / `get_nodes_info` responses convert many colors to hex for readability.
