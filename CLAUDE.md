@@ -13,23 +13,22 @@ Cursor AI ←(stdio)→ MCP Server ←(WebSocket)→ WebSocket Relay ←(WebSock
 ## Build & Development Commands
 
 ```bash
-bun install              # Install dependencies
-bun run build            # Build MCP server (tsup → dist/)
-bun run dev              # Build in watch mode
-bun socket               # Start WebSocket relay server (port 3055)
-bun run start            # Run built MCP server
-bun setup                # Full setup (install + write .cursor/mcp.json + .mcp.json)
+npm ci
+npm run check       # typecheck, build, regression tests and relay smoke
+npm run dev         # watch the MCP server
+npm run socket      # Node relay on 127.0.0.1:3055
+npm start           # built MCP server over stdio
+npm run setup       # merge project MCP configurations
 ```
-
-There is no test suite or linter configured.
 
 ## Architecture
 
 ### MCP Server (`src/talk_to_figma_mcp/server.ts`)
-The main server implementing the MCP protocol via `@modelcontextprotocol/sdk`. Exposes 50+ tools (create shapes, modify text, manage layouts, export images, etc.) and several AI prompts (design strategies). Communicates with Cursor over stdio and with the WebSocket relay via `ws`. Each request gets a UUID, is tracked in a `pendingRequests` Map with timeout/promise callbacks, and resolves when the plugin responds.
+The main server implementing the MCP protocol via `@modelcontextprotocol/sdk`. Exposes 46 tools (create shapes, modify text, manage layouts, export images, etc.) and several AI prompts (design strategies). Communicates with Cursor over stdio and with the WebSocket relay via `ws`. Each request gets a UUID, is tracked in a `pendingRequests` Map with timeout/promise callbacks, and resolves when the plugin responds.
 
-### WebSocket Relay (`src/socket.ts`)
-Lightweight Bun WebSocket server on port 3055 (configurable via `PORT` env). Routes messages between MCP server and Figma plugin using channel-based isolation. Clients call `join` to enter a channel; messages broadcast only within the same channel.
+### WebSocket Relay (`src/socket-node.js`)
+
+The Node and Bun entry points share the same relay. The plugin registers a channel. An MCP agent requests access with `join_channel`, and the user approves it in Figma. Each client has one active channel. The relay forwards messages only between the approved pair.
 
 ### Figma Plugin (`src/cursor_mcp_plugin/`)
 Runs inside Figma. `code.js` is the plugin main thread handling 30+ commands via a dispatcher. `ui.html` is the plugin UI for WebSocket connection management. `manifest.json` declares permissions (dynamic-page access, localhost network). The plugin is **not built/bundled** — `code.js` is written directly as the runtime artifact.
@@ -45,26 +44,7 @@ Runs inside Figma. `code.js` is the plugin main thread handling 30+ commands via
 
 ## Setup
 
-1. Run `bun setup` — installs dependencies and writes MCP config for both Cursor (`.cursor/mcp.json`) and Claude Code (`.mcp.json`)
-2. `bun socket` in one terminal (WebSocket relay)
-3. In Figma: Plugins → Development → Link existing plugin → select `src/cursor_mcp_plugin/manifest.json`
-4. Run plugin in Figma, join a channel, then use tools from Cursor or Claude Code
-
-The MCP config written by `bun setup` uses the published package:
-
-```json
-{
-  "mcpServers": {
-    "TalkToFigma": {
-      "command": "bunx",
-      "args": ["cursor-talk-to-figma-mcp@latest"]
-    }
-  }
-}
-```
-
-You can also add it manually for Claude Code via the CLI:
-
-```bash
-claude mcp add TalkToFigma -- bunx cursor-talk-to-figma-mcp@latest
-```
+1. Run `npm ci`, `npm run build` and `npm run setup` in the project root. Setup merges the local MCP entry into the two project configs. For npm installations, see `.mcp.example.json`.
+2. Run `npm run socket`. Load the matching `src/cursor_mcp_plugin/manifest.json` in Figma.
+3. Connect the plugin, call `join_channel` with the copied channel and wait for the user to approve the connection in Figma.
+4. Use dedicated tools first. The `execute_code` switch applies only to the approved connection.

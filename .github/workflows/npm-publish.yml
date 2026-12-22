@@ -3,26 +3,59 @@ name: npm-publish
 on:
   workflow_dispatch:
   push:
-    tags:
-      - "v*"
+    tags: ["v*"]
 
 permissions:
   contents: read
-  id-token: write
 
 jobs:
-  publish:
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+          cache: npm
+      - name: Verify release version
+        if: github.ref_type == 'tag'
+        run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
+      - run: npm ci
+      - run: npm run check
+      - run: git diff --exit-code -- dist
+      - name: Check installed package
+        run: |
+          archive=$(npm pack --silent)
+          npm install --prefix "$RUNNER_TEMP/installed" --no-audit --no-fund --ignore-scripts "./$archive"
+          export PACKAGE_UNDER_TEST="$RUNNER_TEMP/installed/node_modules/talk-to-figma-plus"
+          node --test test/bridge.test.mjs
+          node scripts/smoke.mjs "$PACKAGE_UNDER_TEST/src/socket-node.js"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: npm-package
+          path: talk-to-figma-plus-*.tgz
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: npm-package
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
           registry-url: "https://registry.npmjs.org"
-      - run: npm ci || npm install
-      - run: npm run build
-      - run: npm run smoke
-      - name: Publish to npm
-        run: npm publish --access public
+      - name: Publish the verified archive
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -z "$NODE_AUTH_TOKEN" ]; then
+            echo "Using npm trusted publishing. Configure this repository and npm-publish.yml in npm."
+            unset NODE_AUTH_TOKEN
+          fi
+          npm publish ./talk-to-figma-plus-*.tgz --access public --ignore-scripts

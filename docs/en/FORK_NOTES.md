@@ -19,7 +19,7 @@ Version in `package.json` may track upstream semver for reference; do not assume
 
 ## Compatibility
 
-**Wire protocol** between MCP server, relay, and plugin is unchanged: join a channel, send commands by id, receive JSON results and progress events.
+**Wire protocol** — 0.4.2 requires the matching relay, MCP server and plugin. Each plugin receives a random channel on registration and approves an agent before it can send commands.
 
 **MCP clients:** Cursor and Claude Code work the same way. Point `mcp.json` / `.mcp.json` at `dist/server.js` from this repo.
 
@@ -62,9 +62,9 @@ The plugin compiles the body with `AsyncFunction("figma", code)`; there is no se
 
 ### Risks
 
-1. **Trust model** — Any client that can reach the relay and guess or observe a channel name can send MCP commands. With `execute_code`, that client has **full Plugin API access** to the open file (create, delete, export, modify nodes). Treat the relay like a local root on your design file.
+1. **Trust model** — Only approve a client you just connected. Approval allows editing through dedicated tools. Only enable raw JavaScript for trusted code. Each plugin accepts one client at a time.
 2. **Binding** — `socket-node.js` defaults to **`127.0.0.1`**. Only set `HOST=0.0.0.0` when you understand who can reach the port.
-3. **No approval UI** — The agent runs code you (or your rules) approve in the IDE; the plugin does not show a per-snippet consent dialog.
+3. **Scope** — Each session starts with JavaScript disabled. Enabling it gives the current agent access until revoked or disconnected. Review individual snippets in the IDE.
 4. **Destructive scripts** — Deletes and overwrites are as permanent as manual edits; use version history / branches in Figma when experimenting.
 5. **Performance** — Long loops can freeze the canvas; prefer chunked dedicated tools (`scan_text_nodes`, etc.) for large files when available.
 6. **Secrets** — Plugin code can use `fetch` where manifest allows; do not hard-code tokens in snippets the model generates.
@@ -83,7 +83,7 @@ When pulling from grab/cursor-talk-to-figma-mcp:
 1. Merge `src/talk_to_figma_mcp/server.ts` carefully — preserve `execute_code` and `set_node_props` registrations.
 2. Merge `src/cursor_mcp_plugin/code.js` — keep `setNodeProps` / `executeCode` and dispatcher cases.
 3. `src/socket-node.js` is fork-only; upstream may not have it.
-4. Re-run `bun run build` and test relay + plugin + one `execute_code` smoke test (see [CONTRIBUTING.md](../../CONTRIBUTING.md)).
+4. Re-run `npm run check` and test relay + plugin + one `execute_code` smoke test (see [CONTRIBUTING.md](../../CONTRIBUTING.md)).
 
 ## Tool catalog
 

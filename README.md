@@ -37,10 +37,12 @@ Use Official when you want design-system cloud workflows and Code Connect. Use P
 
 ## Quick start (Windows-friendly)
 
+**Upgrading to 0.4.2?** Update the relay, MCP server and plugin together. Restart them and approve the new connection in Figma. The old relay does not support this handshake. See [release notes](CHANGELOG.md).
+
 ```bash
 npm install -g talk-to-figma-plus
 # or from a clone:
-npm install
+npm ci
 npm run build
 npm run setup
 ```
@@ -48,17 +50,21 @@ npm run setup
 ### 1. Relay
 
 ```bash
-npx talk-to-figma-plus-socket
-# equivalent: npm run socket
+# After a global install
+talk-to-figma-plus-socket
+# From a clone
+npm run socket
+# Without installing globally
+npx -y --package=talk-to-figma-plus talk-to-figma-plus-socket
 ```
 
-Health: `GET http://127.0.0.1:3055/status`
+`GET http://127.0.0.1:3055/status` returns only the channel and connected client counts. The plugin connects to `ws://localhost:3055`. For a custom port, set `PORT` on the relay and `FIGMA_PORT` on the MCP process, update the plugin port, change the port in `networkAccess.allowedDomains` in the development manifest and reimport it. Keep the hostname `localhost` so Figma accepts the manifest.
 
 ### 2. Figma plugin
 
 Figma → Plugins → Development → Import plugin from manifest → select `src/cursor_mcp_plugin/manifest.json` from this repo (or from the installed package under `node_modules/talk-to-figma-plus/src/cursor_mcp_plugin/`).
 
-Connect in the plugin UI. Copy the channel name.
+For a global install, run `npm root -g` to locate that folder. Connect in the plugin UI and copy the channel name.
 
 ### 3. MCP config (Cursor / Claude Code)
 
@@ -90,8 +96,9 @@ From a local clone after `npm run build`:
 
 1. Relay running  
 2. Plugin Connected  
-3. Agent: `join_channel` → `get_document_info` / `get_selection` → edits  
-4. Enable **Allow execute_code** in the plugin only when you need raw Plugin API JS  
+3. Ask the agent to call `join_channel`, then click **Approve** in Figma within 45 seconds. Only approve requests you initiated.
+4. Read `get_document_info` or `get_selection` before editing.
+5. Enable **Allow execute_code** only if needed. It resets when the client disconnects or switches channels. One agent can be connected to each plugin at a time.
 
 ## Documentation
 
@@ -109,7 +116,7 @@ From a local clone after `npm run build`:
 ## Security notes
 
 - Relay defaults to **127.0.0.1**. Do not set `HOST=0.0.0.0` on untrusted networks.
-- `execute_code` is **denied** until you enable it in the plugin UI.
+- Approval grants the ordinary read and edit tools. `execute_code` requires a separate switch for each connection. Review each snippet in your IDE before running it.
 - No Google Analytics endpoint ships in Plus.
 
 ## Scripts
@@ -117,8 +124,9 @@ From a local clone after `npm run build`:
 ```bash
 npm run build    # tsup → dist/
 npm run socket   # Node relay
-npm run setup    # write .cursor/mcp.json + .mcp.json
-npm run smoke    # relay /status + WS join check
+npm run setup    # merge TalkToFigmaPlus into project configs
+npm run smoke    # two-client approval and message exchange
+npm run check    # types, build, regression tests and smoke
 ```
 
 ## Attribution
